@@ -13,7 +13,7 @@ export const PERMISSIONS = {
   "classes.manage": { label: "Manage class schedule", roles: ["owner", "manager"] },
   "classes.book": { label: "Book members into classes", roles: ["owner", "manager", "front_desk", "trainer"] },
   "leads.manage": { label: "Manage leads", roles: ["owner", "manager", "front_desk"] },
-  "staff.manage": { label: "Staff, branches and settings", roles: ["owner"] },
+  "staff.manage": { label: "Staff and settings", roles: ["owner"] },
 } as const satisfies Record<string, { label: string; roles: Role[] }>;
 
 export type Permission = keyof typeof PERMISSIONS;

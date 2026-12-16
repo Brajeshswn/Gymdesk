@@ -5,7 +5,7 @@ import { can } from "@/lib/permissions";
 import { inr } from "@/lib/money";
 import { addDays, daysBetween, fmtDate, today } from "@/lib/dates";
 import { PAY_MODE_LABEL } from "@/lib/services/core";
-import { listBranches, listPlans, listTrainers } from "@/lib/services/gym";
+import { listPlans, listTrainers } from "@/lib/services/gym";
 import { fillTemplate, memberProfile, whatsappLink } from "@/lib/services/members";
 import { checkinAction, collectAction, freezeAction, renewAction, updateMemberAction } from "@/app/actions";
 import { PlanAmount } from "@/components/client";
@@ -20,7 +20,7 @@ export default async function MemberPage({ params, searchParams }: { params: Pro
   if (!/^[0-9a-f-]{36}$/i.test(id)) notFound();
   const p = await memberProfile(ctx, id);
   if (!p) notFound();
-  const [plans, branches, trainers] = await Promise.all([listPlans(ctx, true), listBranches(ctx), listTrainers(ctx)]);
+  const [plans, trainers] = await Promise.all([listPlans(ctx, true), listTrainers(ctx)]);
   const { member: m, current: cur } = p;
   const t = today();
   const left = cur ? daysBetween(t, cur.end_date) : null;
@@ -32,7 +32,7 @@ export default async function MemberPage({ params, searchParams }: { params: Pro
       <div className="top">
         <div style={{ display: "flex", gap: 14, alignItems: "center" }}>
           <div className="av">{initials(m.name)}</div>
-          <div><h1>{m.name}</h1><div className="sub">{m.code} · {m.phone} · {p.branch?.name}</div></div>
+          <div><h1>{m.name}</h1><div className="sub">{m.code} · {m.phone}</div></div>
           <Chip s={p.status} />
         </div>
         <div className="r">
@@ -112,7 +112,7 @@ export default async function MemberPage({ params, searchParams }: { params: Pro
             <summary>Edit details</summary>
             <form action={updateMemberAction} style={{ marginTop: 14 }}>
               <input type="hidden" name="id" value={m.id} />
-              <MemberFields m={m} branches={branches} trainers={trainers} />
+              <MemberFields m={m} trainers={trainers} />
               <div className="act"><button className="btn p" type="submit">Save details</button></div>
             </form>
           </details>

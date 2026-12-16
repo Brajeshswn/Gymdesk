@@ -6,7 +6,7 @@ import type { Role } from "@/lib/permissions";
 
 export type Org = typeof schema.orgs.$inferSelect;
 /** What every service needs to know about the caller. Services only ever touch rows of ctx.orgId. */
-export type SCtx = { orgId: string; userId: string | null; role: Role; branchId: string | null; org: Org };
+export type SCtx = { orgId: string; userId: string | null; role: Role; org: Org };
 
 export class UserError extends Error {}
 
@@ -91,14 +91,14 @@ export async function sellPlan(tx: Tx, ctx: SCtx, input: SellInput) {
   const g = gstSplit(net, ctx.org.gstRate, { inclusive: ctx.org.pricesIncludeGst, interState });
   const number = await nextInvoiceNumber(tx, ctx.orgId, t);
   const [inv] = await tx.insert(schema.invoices).values({
-    orgId: ctx.orgId, branchId: member.branchId, memberId: member.id, membershipId: ms.id, number, issuedOn: t,
+    orgId: ctx.orgId, memberId: member.id, membershipId: ms.id, number, issuedOn: t,
     description: `${plan.name} membership, ${fmtDate(start)} to ${fmtDate(end)}`,
     taxablePaise: g.taxable, cgstPaise: g.cgst, sgstPaise: g.sgst, igstPaise: g.igst, totalPaise: g.total, createdBy: ctx.userId,
   }).returning();
 
   if (paid > 0) {
     await tx.insert(schema.payments).values({
-      orgId: ctx.orgId, invoiceId: inv.id, memberId: member.id, branchId: member.branchId,
+      orgId: ctx.orgId, invoiceId: inv.id, memberId: member.id,
       amountPaise: paid, mode: input.mode, reference: input.reference || null, paidOn: t, receivedBy: ctx.userId,
     });
   }
@@ -110,7 +110,7 @@ export async function sellPlan(tx: Tx, ctx: SCtx, input: SellInput) {
 export async function collectDue(ctx: SCtx, memberId: string, amountPaise: number, mode: PayMode, reference?: string | null) {
   if (amountPaise <= 0) throw new UserError("Enter an amount above zero.");
   return db.transaction(async (tx) => {
-    const member = await getMemberRow(tx, ctx, memberId);
+    await getMemberRow(tx, ctx, memberId);
     const open = await tx.execute<{ id: string; open: string }>(sql`
       select i.id, i.total_paise - coalesce(sum(p.amount_paise),0) as open
       from invoices i left join payments p on p.invoice_id = i.id
@@ -124,7 +124,7 @@ export async function collectDue(ctx: SCtx, memberId: string, amountPaise: numbe
       if (left <= 0) break;
       const take = Math.min(left, Number(r.open));
       await tx.insert(schema.payments).values({
-        orgId: ctx.orgId, invoiceId: r.id, memberId, branchId: member.branchId,
+        orgId: ctx.orgId, invoiceId: r.id, memberId,
         amountPaise: take, mode, reference: reference || null, paidOn: today(), receivedBy: ctx.userId,
       });
       left -= take;

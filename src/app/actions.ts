@@ -1,16 +1,16 @@
 "use server";
 import { redirect } from "next/navigation";
-import { headers } from "next/headers";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { and, eq } from "drizzle-orm";
 import { db, schema } from "@/db";
-import { endSession, hashPassword, requireCtx, setBranchCookie, startSession, verifyPassword } from "@/lib/auth";
+import { endSession, getCtx, hashPassword, requireCtx, startSession, verifyPassword } from "@/lib/auth";
 import { can, type Permission } from "@/lib/permissions";
 import { toPaise } from "@/lib/money";
 import { fmtDate } from "@/lib/dates";
 import { UserError, PAY_MODES, collectDue, freeze, unfreeze } from "@/lib/services/core";
-import { addBranch, addStaff, createGym, savePlan, setStaffActive, updateGym } from "@/lib/services/gym";
+import { addStaff, createGym, savePlan, setStaffActive, updateGym } from "@/lib/services/gym";
+import { startTrial } from "@/lib/services/platform";
 import { createMember, renew, updateMember } from "@/lib/services/members";
 import { checkIn } from "@/lib/services/checkin";
 import { archiveClass, book, cancelBooking, createClass } from "@/lib/services/classes";
@@ -52,7 +52,8 @@ export async function signupAction(fd: FormData) {
       password: z.string().min(8, "Use at least 8 characters for the password."),
       phone: z.string().optional(),
     }).parse(Object.fromEntries(fd));
-    const { owner } = await createGym({ ...d, passwordHash: await hashPassword(d.password) });
+    const { org, owner } = await createGym({ ...d, passwordHash: await hashPassword(d.password) });
+    await startTrial(org.id);
     await startSession(owner.id);
     return { to: "/dashboard", msg: "Welcome! Add your GSTIN in Settings, then add your first member." };
   });
@@ -63,22 +64,17 @@ export async function loginAction(fd: FormData) {
   const [u] = await db.select().from(schema.users).where(eq(schema.users.email, email)).limit(1);
   const ok = u && u.active && (await verifyPassword(s(fd, "password"), u.passwordHash));
   if (!ok) redirect("/login?error=" + encodeURIComponent("Wrong email or password."));
+  const [org] = await db.select({ suspended: schema.orgs.suspended }).from(schema.orgs).where(eq(schema.orgs.id, u.orgId));
+  if (org?.suspended) redirect("/login?error=" + encodeURIComponent("This gym's account is suspended. Please contact Gym Desk support."));
   await startSession(u.id);
   redirect("/dashboard");
 }
 
 export async function logoutAction() {
+  const ctx = await getCtx();
   await endSession();
-  redirect("/login");
-}
-
-export async function switchBranchAction(fd: FormData) {
-  await requireCtx();
-  await setBranchCookie(s(fd, "branch") || "all");
-  // Go back to the page the switch was made on.
-  let back = "/dashboard";
-  try { const u = new URL((await headers()).get("referer") ?? ""); back = u.pathname; } catch {}
-  redirect(back);
+  // Support sessions go back to the Super Admin screen for that gym.
+  redirect(ctx?.supportBy ? `/admin/gyms/${ctx.orgId}` : "/login");
 }
 
 // ---------- members ----------
@@ -88,7 +84,7 @@ const memberFields = z.object({
   phone,
   email: z.union([z.literal(""), z.email("Enter a valid email.")]).optional(),
   gender: z.string().optional(), dob: z.string().optional(), goal: z.string().optional(),
-  branchId: z.uuid("Pick a branch."), trainerId: z.string().optional(), stateCode: z.string().optional(), notes: z.string().optional(),
+  trainerId: z.string().optional(), stateCode: z.string().optional(), notes: z.string().optional(),
 });
 
 export async function createMemberAction(fd: FormData) {
@@ -165,7 +161,7 @@ export async function createClassAction(fd: FormData) {
   await run("/classes/new", async () => {
     const ctx = await ctxWith("classes.manage");
     await createClass(ctx, {
-      name: z.string().min(2, "Name the class.").parse(s(fd, "name")), branchId: s(fd, "branchId"), trainerId: opt(fd, "trainerId"),
+      name: z.string().min(2, "Name the class.").parse(s(fd, "name")), trainerId: opt(fd, "trainerId"),
       weekdays: fd.getAll("weekdays").map(Number), startTime: s(fd, "startTime"),
       durationMin: Number(s(fd, "durationMin")) || 60, capacity: Number(s(fd, "capacity")) || 20,
     });
@@ -203,7 +199,7 @@ export async function createLeadAction(fd: FormData) {
     const ctx = await ctxWith("leads.manage");
     await createLead(ctx, {
       name: z.string().min(2, "Enter a name.").parse(s(fd, "name")), phone: phone.parse(s(fd, "phone")), source: s(fd, "source"),
-      branchId: s(fd, "branchId"), interestPlanId: opt(fd, "interestPlanId"), followUpOn: opt(fd, "followUpOn"), notes: opt(fd, "notes"),
+      interestPlanId: opt(fd, "interestPlanId"), followUpOn: opt(fd, "followUpOn"), notes: opt(fd, "notes"),
     });
     return { msg: "Enquiry saved." };
   });
@@ -243,22 +239,15 @@ export async function savePlanAction(fd: FormData) {
   });
 }
 
-export async function addBranchAction(fd: FormData) {
-  await run("/settings", async () => {
-    await addBranch(await ctxWith("staff.manage"), z.string().min(2, "Name the branch.").parse(s(fd, "name")), s(fd, "address"));
-    return { msg: "Branch added." };
-  });
-}
-
 export async function addStaffAction(fd: FormData) {
   await run("/staff", async () => {
     const ctx = await ctxWith("staff.manage");
     const d = z.object({
       name: z.string().min(2, "Enter a name."), email: z.email("Enter a valid email."),
       password: z.string().min(8, "Give them a temporary password of at least 8 characters."),
-      role: z.enum(["owner", "manager", "front_desk", "trainer"]), phone: z.string().optional(), branchId: z.string().optional(), speciality: z.string().optional(),
+      role: z.enum(["owner", "manager", "front_desk", "trainer"]), phone: z.string().optional(), speciality: z.string().optional(),
     }).parse(Object.fromEntries(fd));
-    await addStaff(ctx, { ...d, branchId: d.branchId || null, passwordHash: await hashPassword(d.password) });
+    await addStaff(ctx, { ...d, passwordHash: await hashPassword(d.password) });
     return { msg: `${d.name} can now log in with ${d.email}.` };
   });
 }

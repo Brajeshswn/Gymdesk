@@ -57,7 +57,7 @@ export default async function Dashboard({ searchParams }: { searchParams: SP }) 
         </div></div>
         <div className="panel"><h2>Today's classes</h2><div className="list">
           {week[0].slots.length ? week[0].slots.map((c) => (
-            <div className="li" key={c.id}><div className="t"><Link href={`/classes/${c.id}/${t}`}><b>{c.startTime} {c.name}</b></Link><small>{c.trainer ?? "No trainer"} · {c.branch}</small></div>
+            <div className="li" key={c.id}><div className="t"><Link href={`/classes/${c.id}/${t}`}><b>{c.startTime} {c.name}</b></Link><small>{c.trainer ?? "No trainer"} · {c.durationMin} min</small></div>
               <span className={"chip " + (c.booked >= c.capacity ? "expired" : "none")}>{c.booked}/{c.capacity}</span></div>
           )) : <div className="empty">No classes today.</div>}
         </div></div>

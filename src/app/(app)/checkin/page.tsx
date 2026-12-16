@@ -47,7 +47,7 @@ export default async function Checkin({ searchParams }: { searchParams: SP }) {
       </div>
       <div className="panel"><h2>Today, {list.length} check-ins</h2><div className="list">
         {list.length ? list.map((c) => (
-          <div className="li" key={c.id}><div className="t"><Link href={`/members/${c.member_id}`}><b>{c.name}</b></Link><small>{c.code} · {c.branch}</small></div><span>{hm(c.at)}</span></div>
+          <div className="li" key={c.id}><div className="t"><Link href={`/members/${c.member_id}`}><b>{c.name}</b></Link><small>{c.code}</small></div><span>{hm(c.at)}</span></div>
         )) : <div className="empty">No check-ins yet today.</div>}
       </div></div>
     </>

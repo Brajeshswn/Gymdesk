@@ -35,8 +35,7 @@ export async function checkIn(ctx: SCtx, query: string, method = "desk"): Promis
     const reason = !cur ? "No membership on record." : status === "frozen" ? "Membership is frozen." : cur.startDate > t ? `Membership starts on ${cur.startDate}.` : `Membership ended on ${cur.endDate}.`;
     return { kind: "denied", memberId: m.id, name: m.name, code: m.code, reason, status };
   }
-  const branchId = ctx.branchId ?? m.branchId;
-  const inserted = await db.insert(schema.checkins).values({ orgId: ctx.orgId, branchId, memberId: m.id, day: t, method, byUser: ctx.userId })
+  const inserted = await db.insert(schema.checkins).values({ orgId: ctx.orgId, memberId: m.id, day: t, method, byUser: ctx.userId })
     .onConflictDoNothing().returning();
   let already: string | null = null;
   if (!inserted.length) {
@@ -51,9 +50,9 @@ export async function checkIn(ctx: SCtx, query: string, method = "desk"): Promis
 }
 
 export async function todaysCheckins(ctx: SCtx) {
-  return db.execute<{ id: string; at: string; member_id: string; name: string; code: string; branch: string }>(sql`
-    select c.id, c.at, c.member_id, m.name, m.code, b.name as branch from checkins c
-    join members m on m.id = c.member_id join branches b on b.id = c.branch_id
-    where c.org_id = ${ctx.orgId} and c.day = ${today()} ${ctx.branchId ? sql`and c.branch_id = ${ctx.branchId}` : sql``}
+  return db.execute<{ id: string; at: string; member_id: string; name: string; code: string }>(sql`
+    select c.id, c.at, c.member_id, m.name, m.code from checkins c
+    join members m on m.id = c.member_id
+    where c.org_id = ${ctx.orgId} and c.day = ${today()}
     order by c.at desc limit 200`);
 }

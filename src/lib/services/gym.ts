@@ -10,19 +10,18 @@ export const DEFAULT_PLANS = [
   { name: "Personal training, 12 sessions", kind: "pt" as const, durationDays: 45, pricePaise: 600000, sessions: 12 },
 ];
 
-/** Sign-up: a new gym with its first branch, its owner and starter plans. */
-export async function createGym(input: { gymName: string; branchName?: string; ownerName: string; email: string; passwordHash: string; phone?: string }) {
+/** Sign-up: a new gym with its owner and starter plans. */
+export async function createGym(input: { gymName: string; ownerName: string; email: string; passwordHash: string; phone?: string }) {
   const email = input.email.trim().toLowerCase();
   return db.transaction(async (tx) => {
     const exists = await tx.select({ id: schema.users.id }).from(schema.users).where(eq(schema.users.email, email)).limit(1);
     if (exists.length) throw new UserError("An account with this email already exists. Log in instead.");
     const [org] = await tx.insert(schema.orgs).values({ name: input.gymName }).returning();
-    const [branch] = await tx.insert(schema.branches).values({ orgId: org.id, name: input.branchName || "Main branch" }).returning();
     const [owner] = await tx.insert(schema.users).values({
       orgId: org.id, name: input.ownerName, email, phone: input.phone || null, passwordHash: input.passwordHash, role: "owner",
     }).returning();
     await tx.insert(schema.plans).values(DEFAULT_PLANS.map((p) => ({ ...p, orgId: org.id })));
-    return { org, branch, owner };
+    return { org, owner };
   });
 }
 
@@ -31,15 +30,6 @@ export async function updateGym(ctx: SCtx, input: Partial<typeof schema.orgs.$in
   if (gstin && !/^\d{2}[A-Z]{5}\d{4}[A-Z][1-9A-Z]Z[0-9A-Z]$/.test(gstin)) throw new UserError("That GSTIN doesn't look right. It has 15 characters, like 27ABCDE1234F1Z5.");
   await db.update(schema.orgs).set({ ...input, gstin, stateCode: gstin ? gstin.slice(0, 2) : null }).where(eq(schema.orgs.id, ctx.orgId));
   await audit(db, ctx, "gym.updated", "org", ctx.orgId);
-}
-
-export const listBranches = (ctx: SCtx) =>
-  db.select().from(schema.branches).where(eq(schema.branches.orgId, ctx.orgId)).orderBy(schema.branches.createdAt);
-
-export async function addBranch(ctx: SCtx, name: string, address?: string) {
-  const [b] = await db.insert(schema.branches).values({ orgId: ctx.orgId, name, address: address || null }).returning();
-  await audit(db, ctx, "branch.created", "branch", b.id);
-  return b;
 }
 
 export const listPlans = (ctx: SCtx, activeOnly = false) =>
@@ -60,24 +50,24 @@ export async function savePlan(ctx: SCtx, p: { id?: string; name: string; kind: 
 }
 
 export async function listStaff(ctx: SCtx) {
-  return db.execute<{ id: string; name: string; email: string; phone: string | null; role: SCtx["role"]; branch: string | null; branch_id: string | null; speciality: string | null; active: boolean; pt_clients: string; weekly_classes: string }>(sql`
-    select u.id, u.name, u.email, u.phone, u.role, b.name as branch, u.branch_id, u.speciality, u.active,
+  return db.execute<{ id: string; name: string; email: string; phone: string | null; role: SCtx["role"]; speciality: string | null; active: boolean; pt_clients: string; weekly_classes: string }>(sql`
+    select u.id, u.name, u.email, u.phone, u.role, u.speciality, u.active,
       (select count(*) from members m where m.trainer_id = u.id) as pt_clients,
       (select coalesce(sum(cardinality(c.weekdays)),0) from classes c where c.trainer_id = u.id and c.active) as weekly_classes
-    from users u left join branches b on b.id = u.branch_id
+    from users u
     where u.org_id = ${ctx.orgId} order by u.active desc, u.role, u.name`);
 }
 
-export async function addStaff(ctx: SCtx, s: { name: string; email: string; phone?: string; role: SCtx["role"]; branchId?: string | null; speciality?: string; passwordHash: string }) {
+export async function addStaff(ctx: SCtx, s: { name: string; email: string; phone?: string; role: SCtx["role"]; speciality?: string; passwordHash: string }) {
   const email = s.email.trim().toLowerCase();
   const exists = await db.select({ id: schema.users.id }).from(schema.users).where(eq(schema.users.email, email)).limit(1);
   if (exists.length) throw new UserError("Someone already uses this email.");
-  if (s.branchId) {
-    const ok = await db.select().from(schema.branches).where(and(eq(schema.branches.id, s.branchId), eq(schema.branches.orgId, ctx.orgId)));
-    if (!ok.length) throw new UserError("Pick a branch.");
-  }
+  const [lim] = await db.execute<{ staff_limit: number | null; plan: string | null; n: string }>(sql`
+    select p.staff_limit, p.name as plan, (select count(*) from users u where u.org_id = o.id and u.active) as n
+    from orgs o left join saas_plans p on p.id = o.saas_plan_id where o.id = ${ctx.orgId}`);
+  if (lim?.staff_limit != null && Number(lim.n) >= lim.staff_limit) throw new UserError(`Your ${lim.plan} plan allows ${lim.staff_limit} staff logins. Contact Gym Desk to upgrade.`);
   const [u] = await db.insert(schema.users).values({
-    orgId: ctx.orgId, name: s.name, email, phone: s.phone || null, role: s.role, branchId: s.branchId || null,
+    orgId: ctx.orgId, name: s.name, email, phone: s.phone || null, role: s.role,
     speciality: s.speciality || null, passwordHash: s.passwordHash,
   }).returning();
   await audit(db, ctx, "staff.created", "user", u.id, { role: s.role });

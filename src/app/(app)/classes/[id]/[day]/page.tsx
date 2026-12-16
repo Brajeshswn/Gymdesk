@@ -19,7 +19,7 @@ export default async function ClassDay({ params, searchParams }: { params: Promi
   if (!d) notFound();
   const { cls, list } = d;
   const booked = new Set(list.map((b) => b.member_id));
-  const eligible = (await listMembers(ctx, { branchId: cls.branchId })).filter((m) => (m.status === "active" || m.status === "expiring") && !booked.has(m.id));
+  const eligible = (await listMembers(ctx)).filter((m) => (m.status === "active" || m.status === "expiring") && !booked.has(m.id));
   const n = list.filter((b) => b.status !== "waitlist").length;
   return (
     <>

@@ -36,7 +36,7 @@ export default async function Members({ searchParams }: { searchParams: SP }) {
       </div>
       {shown.length ? (
         <div className="tw"><table className="stack">
-          <thead><tr><th>Member</th><th>Plan</th><th>Ends</th><th>Status</th><th className="r">Due</th><th>Branch</th></tr></thead>
+          <thead><tr><th>Member</th><th>Plan</th><th>Ends</th><th>Status</th><th className="r">Due</th></tr></thead>
           <tbody>{shown.map((m) => (
             <tr key={m.id}>
               <td data-l="Member"><Link href={`/members/${m.id}`}>{m.name}</Link><br /><small className="sub">{m.code} · {m.phone}</small></td>
@@ -44,7 +44,6 @@ export default async function Members({ searchParams }: { searchParams: SP }) {
               <td data-l="Ends">{fmtDate(m.endDate)}</td>
               <td data-l="Status"><Chip s={m.status} /></td>
               <td data-l="Due" className="r">{m.due > 0 ? <span className="due">{inr(m.due)}</span> : "—"}</td>
-              <td data-l="Branch">{m.branch}</td>
             </tr>
           ))}</tbody>
         </table></div>

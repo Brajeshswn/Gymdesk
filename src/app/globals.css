@@ -82,7 +82,7 @@ label{display:flex;flex-direction:column;gap:4px;font-size:14px;font-weight:500}
 label.row{flex-direction:row;align-items:center;gap:6px}
 .act{display:flex;gap:8px;flex-wrap:wrap;margin-top:16px}
 .dl{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px;margin:14px 0}
-.dl div{background:var(--card);border-radius:12px;padding:10px 12px}
+.dl div{background:var(--card);border-radius:12px;padding:10px 12px;overflow-wrap:anywhere}
 .dl small{color:var(--mut);display:block;font-size:13px}
 .av{width:56px;height:56px;border-radius:50%;background:var(--mint);color:#0b0c0c;display:grid;place-items:center;font:700 19px var(--font-grotesk),sans-serif;flex:none}
 .strip{display:flex;gap:3px;flex-wrap:wrap}.strip i{width:14px;height:14px;border-radius:3px;background:var(--card);border:1px solid var(--line)}.strip i.y{background:var(--ok);border-color:var(--ok)}
@@ -121,3 +121,8 @@ details.panel summary{cursor:pointer;font-weight:600}
 @media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding:10px 12px;border-bottom:1px solid var(--line)}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal;color:var(--mut)}.stack td:empty{display:none}}
 @media print{.side,.top,.noprint,.flash{display:none!important}.app{display:block}main{padding:0}.inv{border:0}body{background:#fff;color:#000}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+.flash.warn{background:var(--ambbg);color:var(--amb)}
+.flash.sup{background:var(--ambbg);color:var(--amb);display:flex;gap:12px;align-items:center;justify-content:space-between;flex-wrap:wrap}
+.side.adm{background:#14201a}
+.chip.trial{background:light-dark(#e3ecff,#1b2747);color:light-dark(#1d3f99,#9db8ff)}.chip.past_due,.chip.trial_ended{background:var(--ambbg);color:var(--amb)}.chip.locked,.chip.suspended{background:var(--redbg);color:var(--red)}
+.pcards{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:14px}

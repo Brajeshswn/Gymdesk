@@ -1,14 +1,11 @@
 import { requireCtx } from "@/lib/auth";
 import { can } from "@/lib/permissions";
-import { listBranches } from "@/lib/services/gym";
 import { ROLE_LABEL } from "@/lib/permissions";
-import { logoutAction, switchBranchAction } from "@/app/actions";
-import { AutoSubmitSelect, NavLinks } from "@/components/client";
+import { logoutAction } from "@/app/actions";
+import { NavLinks } from "@/components/client";
 
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
   const ctx = await requireCtx();
-  const branches = await listBranches(ctx);
-  const roaming = ctx.role === "owner" || ctx.role === "manager" || !ctx.homeBranchId;
   const items = [
     { href: "/dashboard", label: "Dashboard" },
     { href: "/members", label: "Members" },
@@ -30,14 +27,13 @@ export default async function AppLayout({ children }: { children: React.ReactNod
         </div>
       </nav>
       <main>
-        {branches.length > 1 && (
-          <form action={switchBranchAction} className="noprint" style={{ display: "flex", justifyContent: "flex-end", marginBottom: 8 }}>
-            <AutoSubmitSelect name="branch" defaultValue={ctx.branchId ?? "all"} aria-label="Branch" disabled={!roaming} style={{ width: "auto" }}>
-              {roaming && <option value="all">All branches</option>}
-              {branches.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}
-            </AutoSubmitSelect>
-          </form>
+        {ctx.supportBy && (
+          <div className="flash sup noprint">
+            <span>Support view: {ctx.supportBy} is inside {ctx.org.name} as its owner. Everything done here is logged.</span>
+            <form action={logoutAction}><button className="btn s" type="submit">End support session</button></form>
+          </div>
         )}
+        {ctx.subscription.notice && <div className="flash warn noprint">{ctx.subscription.notice}</div>}
         {children}
       </main>
     </div>

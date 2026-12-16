@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { requireCtx } from "@/lib/auth";
 import { fmtDate, addDays, today } from "@/lib/dates";
-import { listBranches, listPlans } from "@/lib/services/gym";
+import { listPlans } from "@/lib/services/gym";
 import { listLeads, SOURCES, STAGES, STAGE_LABEL } from "@/lib/services/leads";
 import { createLeadAction, leadStageAction } from "@/app/actions";
 import { Flash, type SP } from "@/components/ui";
@@ -11,7 +11,7 @@ export const metadata = { title: "Leads" };
 export default async function Leads({ searchParams }: { searchParams: SP }) {
   const sp = await searchParams;
   const ctx = await requireCtx("leads.manage");
-  const [leads, plans, branches] = await Promise.all([listLeads(ctx), listPlans(ctx, true), listBranches(ctx)]);
+  const [leads, plans] = await Promise.all([listLeads(ctx), listPlans(ctx, true)]);
   const t = today();
   const won = leads.filter((l) => l.stage === "won").length, lost = leads.filter((l) => l.stage === "lost").length;
   const Move = ({ id, stage, label, d }: { id: string; stage: string; label: string; d?: boolean }) => (
@@ -30,7 +30,6 @@ export default async function Leads({ searchParams }: { searchParams: SP }) {
             <label>Source<select name="source">{SOURCES.map((s) => <option key={s}>{s}</option>)}</select></label>
             <label>Interested in<select name="interestPlanId"><option value="">Not sure</option>{plans.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</select></label>
             <label>Follow up on<input name="followUpOn" type="date" defaultValue={addDays(t, 1)} /></label>
-            <label>Branch<select name="branchId" defaultValue={ctx.branchId ?? branches[0]?.id}>{branches.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}</select></label>
           </div>
           <label style={{ marginTop: 12 }}>Notes<input name="notes" placeholder="Wants an evening batch" /></label>
           <div className="act"><button className="btn p" type="submit">Save enquiry</button></div>

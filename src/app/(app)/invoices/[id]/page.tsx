@@ -16,7 +16,7 @@ export default async function Invoice({ params }: { params: Promise<{ id: string
   if (!/^[0-9a-f-]{36}$/i.test(id)) notFound();
   const d = await invoiceDetail(ctx, id);
   if (!d) notFound();
-  const { inv, member: m, branch, pays, paid } = d;
+  const { inv, member: m, pays, paid } = d;
   const o = ctx.org;
   const half = o.gstRate / 2;
   const rp = (p: number) => inr(p, { decimals: true });
@@ -27,7 +27,7 @@ export default async function Invoice({ params }: { params: Promise<{ id: string
         <div className="r"><a className="btn" target="_blank" rel="noopener" href={whatsappLink(m.phone, text)}>Send on WhatsApp</a><PrintButton /></div></div>
       <div className="inv">
         <div style={{ display: "flex", justifyContent: "space-between", gap: 16, flexWrap: "wrap" }}>
-          <div><h2 style={{ marginBottom: 4 }}>{o.name}</h2><div className="sub">{branch?.name}{o.address ? `, ${o.address}` : ""}<br />{o.gstin ? `GSTIN ${o.gstin}` : "GSTIN not set: add it in Settings"}</div></div>
+          <div><h2 style={{ marginBottom: 4 }}>{o.name}</h2><div className="sub">{o.address}{o.address && <br />}{o.gstin ? `GSTIN ${o.gstin}` : "GSTIN not set: add it in Settings"}</div></div>
           <div style={{ textAlign: "right" }}><h3>Tax invoice</h3><b>{inv.number}</b><div className="sub">{fmtDate(inv.issuedOn)}</div></div>
         </div>
         <p style={{ margin: "20px 0" }}><small className="sub">Billed to</small><br /><b>{m.name}</b> · {m.code} · {m.phone}{m.stateCode ? ` · State ${m.stateCode}` : ""}</p>

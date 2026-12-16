@@ -1,8 +1,8 @@
 import { requireCtx } from "@/lib/auth";
 import { can } from "@/lib/permissions";
 import { inr } from "@/lib/money";
-import { listBranches, listPlans } from "@/lib/services/gym";
-import { addBranchAction, changePasswordAction, savePlanAction, updateGymAction } from "@/app/actions";
+import { listPlans } from "@/lib/services/gym";
+import { changePasswordAction, savePlanAction, updateGymAction } from "@/app/actions";
 import { Flash, type SP } from "@/components/ui";
 
 export const metadata = { title: "Settings" };
@@ -12,7 +12,7 @@ export default async function Settings({ searchParams }: { searchParams: SP }) {
   const sp = await searchParams;
   const ctx = await requireCtx();
   const owner = can(ctx.role, "staff.manage");
-  const [plans, branches] = owner ? await Promise.all([listPlans(ctx), listBranches(ctx)]) : [[], []];
+  const plans = owner ? await listPlans(ctx) : [];
   const o = ctx.org;
   return (
     <>
@@ -50,14 +50,6 @@ export default async function Settings({ searchParams }: { searchParams: SP }) {
             <h3 style={{ margin: "18px 0 8px" }}>New plan</h3>
             <PlanForm />
           </div>
-        )}
-        {owner && (
-          <form action={addBranchAction} className="panel">
-            <h2>Branches</h2>
-            <div className="list" style={{ marginBottom: 12 }}>{branches.map((b) => <div className="li" key={b.id}><div className="t"><b>{b.name}</b><small>{b.address}</small></div></div>)}</div>
-            <div className="fg"><label>New branch name<input name="name" required /></label><label>Address<input name="address" /></label></div>
-            <div className="act"><button className="btn" type="submit">Add branch</button></div>
-          </form>
         )}
         <form action={changePasswordAction} className="panel">
           <h2>Change your password</h2>

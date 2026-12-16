@@ -26,19 +26,19 @@ export const orgs = pgTable("orgs", {
   pricesIncludeGst: boolean("prices_include_gst").notNull().default(true),
   upiId: text("upi_id"),
   reminderDays: smallint("reminder_days").notNull().default(7),
+  // Subscription to Gym Desk, managed by the Super Admin.
+  city: text("city"),
+  saasPlanId: uuid("saas_plan_id"),
+  billingCycle: text("billing_cycle").notNull().default("monthly"), // monthly | annual
+  trialEndsOn: date("trial_ends_on"),
+  paidUntil: date("paid_until"),
+  suspended: boolean("suspended").notNull().default(false),
+  suspendedReason: text("suspended_reason"),
   reminderTemplate: text("reminder_template").notNull().default(
     "Hi {name}, your {plan} membership at {gym} expires on {date}. Renew now to keep training without a break.",
   ),
   createdAt: createdAt(),
 });
-
-export const branches = pgTable("branches", {
-  id: id(),
-  orgId: orgId(),
-  name: text("name").notNull(),
-  address: text("address"),
-  createdAt: createdAt(),
-}, (t) => [index("branches_org").on(t.orgId)]);
 
 export const users = pgTable("users", {
   id: id(),
@@ -48,7 +48,6 @@ export const users = pgTable("users", {
   phone: text("phone"),
   passwordHash: text("password_hash").notNull(),
   role: roleEnum("role").notNull(),
-  branchId: uuid("branch_id").references(() => branches.id, { onDelete: "set null" }),
   speciality: text("speciality"),
   active: boolean("active").notNull().default(true),
   createdAt: createdAt(),
@@ -57,6 +56,8 @@ export const users = pgTable("users", {
 export const sessions = pgTable("sessions", {
   tokenHash: text("token_hash").primaryKey(),
   userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  /** Set when a Super Admin opened this gym for support; shown as a banner and logged. */
+  supportAdminId: uuid("support_admin_id"),
   expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
   createdAt: createdAt(),
 });
@@ -76,7 +77,6 @@ export const plans = pgTable("plans", {
 export const members = pgTable("members", {
   id: id(),
   orgId: orgId(),
-  branchId: uuid("branch_id").notNull().references(() => branches.id),
   code: text("code").notNull(), // human-friendly ID like M1001, unique per gym
   name: text("name").notNull(),
   phone: text("phone").notNull(),
@@ -119,7 +119,6 @@ export const invoiceCounters = pgTable("invoice_counters", {
 export const invoices = pgTable("invoices", {
   id: id(),
   orgId: orgId(),
-  branchId: uuid("branch_id").notNull().references(() => branches.id),
   memberId: uuid("member_id").notNull().references(() => members.id, { onDelete: "restrict" }),
   membershipId: uuid("membership_id").references(() => memberships.id, { onDelete: "set null" }),
   number: text("number").notNull(),
@@ -140,7 +139,6 @@ export const payments = pgTable("payments", {
   orgId: orgId(),
   invoiceId: uuid("invoice_id").notNull().references(() => invoices.id, { onDelete: "cascade" }),
   memberId: uuid("member_id").notNull().references(() => members.id, { onDelete: "cascade" }),
-  branchId: uuid("branch_id").notNull().references(() => branches.id),
   amountPaise: integer("amount_paise").notNull(),
   mode: payModeEnum("mode").notNull(),
   reference: text("reference"),
@@ -152,7 +150,6 @@ export const payments = pgTable("payments", {
 export const checkins = pgTable("checkins", {
   id: id(),
   orgId: orgId(),
-  branchId: uuid("branch_id").notNull().references(() => branches.id),
   memberId: uuid("member_id").notNull().references(() => members.id, { onDelete: "cascade" }),
   day: date("day").notNull(),
   at: timestamp("at", { withTimezone: true }).notNull().defaultNow(),
@@ -163,7 +160,6 @@ export const checkins = pgTable("checkins", {
 export const classes = pgTable("classes", {
   id: id(),
   orgId: orgId(),
-  branchId: uuid("branch_id").notNull().references(() => branches.id),
   name: text("name").notNull(),
   trainerId: uuid("trainer_id").references(() => users.id, { onDelete: "set null" }),
   weekdays: integer("weekdays").array().notNull(), // 0 = Sunday
@@ -187,7 +183,6 @@ export const bookings = pgTable("bookings", {
 export const leads = pgTable("leads", {
   id: id(),
   orgId: orgId(),
-  branchId: uuid("branch_id").notNull().references(() => branches.id),
   name: text("name").notNull(),
   phone: text("phone").notNull(),
   source: text("source").notNull(),
@@ -209,3 +204,89 @@ export const auditLog = pgTable("audit_log", {
   data: jsonb("data"),
   at: timestamp("at", { withTimezone: true }).notNull().defaultNow(),
 }, (t) => [index("audit_org_at").on(t.orgId, t.at)]);
+
+// ---------------------------------------------------------------------------
+// Platform (Super Admin) side: the company that sells Gym Desk to gyms.
+// ---------------------------------------------------------------------------
+
+export const billingCycleEnum = pgEnum("billing_cycle", ["monthly", "annual"]);
+
+/** What gyms pay for Gym Desk. memberLimit/staffLimit null = unlimited. */
+export const saasPlans = pgTable("saas_plans", {
+  id: id(),
+  name: text("name").notNull(),
+  monthPaise: integer("month_paise").notNull(),
+  /** Annual price; defaults to 10 months (2 months free) when null. */
+  yearPaise: integer("year_paise"),
+  memberLimit: integer("member_limit"),
+  staffLimit: integer("staff_limit"),
+  features: text("features").array().notNull().default([]),
+  isDefault: boolean("is_default").notNull().default(false),
+  active: boolean("active").notNull().default(true),
+  sort: smallint("sort").notNull().default(0),
+  createdAt: createdAt(),
+});
+
+/** One row: the platform's own details for invoices to gyms, and trial rules. */
+export const platformSettings = pgTable("platform_settings", {
+  id: smallint("id").primaryKey().default(1),
+  name: text("name").notNull().default("Gym Desk"),
+  gstin: text("gstin"),
+  stateCode: text("state_code"),
+  address: text("address"),
+  supportPhone: text("support_phone"),
+  supportEmail: text("support_email"),
+  trialDays: smallint("trial_days").notNull().default(14),
+  graceDays: smallint("grace_days").notNull().default(7),
+});
+
+export const platformAdmins = pgTable("platform_admins", {
+  id: id(),
+  name: text("name").notNull(),
+  email: text("email").notNull(),
+  passwordHash: text("password_hash").notNull(),
+  active: boolean("active").notNull().default(true),
+  createdAt: createdAt(),
+}, (t) => [uniqueIndex("platform_admins_email").on(t.email)]);
+
+export const adminSessions = pgTable("admin_sessions", {
+  tokenHash: text("token_hash").primaryKey(),
+  adminId: uuid("admin_id").notNull().references(() => platformAdmins.id, { onDelete: "cascade" }),
+  expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+  createdAt: createdAt(),
+});
+
+export const saasCounters = pgTable("saas_counters", {
+  fy: text("fy").primaryKey(),
+  last: integer("last").notNull().default(0),
+});
+
+/** Invoices the platform raises to gyms for their subscription. */
+export const saasInvoices = pgTable("saas_invoices", {
+  id: id(),
+  orgId: orgId(),
+  planId: uuid("plan_id").references(() => saasPlans.id, { onDelete: "set null" }),
+  number: text("number").notNull(),
+  issuedOn: date("issued_on").notNull(),
+  periodStart: date("period_start").notNull(),
+  periodEnd: date("period_end").notNull(),
+  description: text("description").notNull(),
+  taxablePaise: integer("taxable_paise").notNull(),
+  cgstPaise: integer("cgst_paise").notNull().default(0),
+  sgstPaise: integer("sgst_paise").notNull().default(0),
+  igstPaise: integer("igst_paise").notNull().default(0),
+  totalPaise: integer("total_paise").notNull(),
+  mode: text("mode").notNull(),
+  reference: text("reference"),
+  recordedBy: uuid("recorded_by").references(() => platformAdmins.id, { onDelete: "set null" }),
+  createdAt: createdAt(),
+}, (t) => [uniqueIndex("saas_invoices_number").on(t.number), index("saas_invoices_org").on(t.orgId)]);
+
+export const adminAudit = pgTable("admin_audit", {
+  id: id(),
+  adminId: uuid("admin_id").references(() => platformAdmins.id, { onDelete: "set null" }),
+  orgId: uuid("org_id").references(() => orgs.id, { onDelete: "cascade" }),
+  action: text("action").notNull(),
+  data: jsonb("data"),
+  at: timestamp("at", { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [index("admin_audit_org").on(t.orgId, t.at)]);

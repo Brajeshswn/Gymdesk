@@ -15,7 +15,7 @@ export default async function Login({ searchParams }: { searchParams: SP }) {
           <li>Memberships, renewals and dues</li>
           <li>GST invoices and UPI payments</li>
           <li>Check-ins, classes and leads</li>
-          <li>Every branch in one place</li>
+          <li>Reports that show who is about to leave</li>
         </ul>
       </div>
       <form action={loginAction}>

@@ -4,17 +4,17 @@ import { addDays, today, weekday } from "@/lib/dates";
 import { audit, currentMembership, UserError, type SCtx } from "./core";
 
 export type ClassSlot = {
-  id: string; name: string; trainer: string | null; branch: string; startTime: string; durationMin: number;
+  id: string; name: string; trainer: string | null; startTime: string; durationMin: number;
   capacity: number; booked: number; waitlist: number;
 };
 
 /** The next `days` days of classes with how many are booked. */
 export async function schedule(ctx: SCtx, days = 7) {
   const t = today();
-  const cls = await db.execute<{ id: string; name: string; trainer: string | null; branch: string; weekdays: number[]; start_time: string; duration_min: number; capacity: number }>(sql`
-    select c.id, c.name, u.name as trainer, b.name as branch, c.weekdays, to_char(c.start_time,'HH24:MI') as start_time, c.duration_min, c.capacity
-    from classes c join branches b on b.id = c.branch_id left join users u on u.id = c.trainer_id
-    where c.org_id = ${ctx.orgId} and c.active ${ctx.branchId ? sql`and c.branch_id = ${ctx.branchId}` : sql``}
+  const cls = await db.execute<{ id: string; name: string; trainer: string | null; weekdays: number[]; start_time: string; duration_min: number; capacity: number }>(sql`
+    select c.id, c.name, u.name as trainer, c.weekdays, to_char(c.start_time,'HH24:MI') as start_time, c.duration_min, c.capacity
+    from classes c left join users u on u.id = c.trainer_id
+    where c.org_id = ${ctx.orgId} and c.active
     order by c.start_time`);
   const counts = await db.execute<{ class_id: string; day: string; booked: string; waitlist: string }>(sql`
     select class_id, day::text, count(*) filter (where status in ('booked','attended')) as booked, count(*) filter (where status = 'waitlist') as waitlist
@@ -26,16 +26,14 @@ export async function schedule(ctx: SCtx, days = 7) {
     const wd = weekday(day);
     const slots: ClassSlot[] = cls.filter((c) => c.weekdays.includes(wd)).map((c) => {
       const n = cm.get(key(c.id, day));
-      return { id: c.id, name: c.name, trainer: c.trainer, branch: c.branch, startTime: c.start_time, durationMin: c.duration_min, capacity: c.capacity, booked: Number(n?.booked ?? 0), waitlist: Number(n?.waitlist ?? 0) };
+      return { id: c.id, name: c.name, trainer: c.trainer, startTime: c.start_time, durationMin: c.duration_min, capacity: c.capacity, booked: Number(n?.booked ?? 0), waitlist: Number(n?.waitlist ?? 0) };
     });
     return { day, slots };
   });
 }
 
-export async function createClass(ctx: SCtx, c: { name: string; branchId: string; trainerId?: string | null; weekdays: number[]; startTime: string; durationMin: number; capacity: number }) {
+export async function createClass(ctx: SCtx, c: { name: string; trainerId?: string | null; weekdays: number[]; startTime: string; durationMin: number; capacity: number }) {
   if (!c.weekdays.length) throw new UserError("Pick at least one day.");
-  const [b] = await db.select().from(schema.branches).where(and(eq(schema.branches.id, c.branchId), eq(schema.branches.orgId, ctx.orgId)));
-  if (!b) throw new UserError("Pick a branch.");
   const [row] = await db.insert(schema.classes).values({ orgId: ctx.orgId, ...c, trainerId: c.trainerId || null }).returning();
   await audit(db, ctx, "class.created", "class", row.id);
   return row;

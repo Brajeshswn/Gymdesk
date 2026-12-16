@@ -7,9 +7,10 @@ import bcrypt from "bcryptjs";
 import { and, eq, gt } from "drizzle-orm";
 import { db, schema } from "@/db";
 import { can, type Permission, type Role } from "./permissions";
+import { today } from "./dates";
+import { canUseApp, gymStatus, subscriptionNotice, type GymStatus } from "./subscription";
 
 const COOKIE = "gd_session";
-const BRANCH_COOKIE = "gd_branch";
 const SESSION_DAYS = 30;
 
 const sha256 = (s: string) => createHash("sha256").update(s).digest("hex");
@@ -17,10 +18,10 @@ const sha256 = (s: string) => createHash("sha256").update(s).digest("hex");
 export const hashPassword = (p: string) => bcrypt.hash(p, 11);
 export const verifyPassword = (p: string, h: string) => bcrypt.compare(p, h);
 
-export async function startSession(userId: string) {
+export async function startSession(userId: string, supportAdminId: string | null = null) {
   const token = randomBytes(32).toString("base64url");
   const expiresAt = new Date(Date.now() + SESSION_DAYS * 86400000);
-  await db.insert(schema.sessions).values({ tokenHash: sha256(token), userId, expiresAt });
+  await db.insert(schema.sessions).values({ tokenHash: sha256(token), userId, expiresAt: supportAdminId ? new Date(Date.now() + 2 * 3600000) : expiresAt, supportAdminId });
   (await cookies()).set(COOKIE, token, {
     httpOnly: true, sameSite: "lax", secure: process.env.NODE_ENV === "production", path: "/", expires: expiresAt,
   });
@@ -39,10 +40,11 @@ export type Ctx = {
   email: string;
   role: Role;
   orgId: string;
-  homeBranchId: string | null;
-  /** Branch the screens are filtered to, or null for all branches. */
-  branchId: string | null;
   org: typeof schema.orgs.$inferSelect;
+  /** Gym Desk subscription state, and a notice to show staff if it needs attention. */
+  subscription: { status: GymStatus; notice: string | null };
+  /** Name of the Super Admin when this is a support session. */
+  supportBy: string | null;
 };
 
 export const getCtx = cache(async (): Promise<Ctx | null> => {
@@ -50,26 +52,26 @@ export const getCtx = cache(async (): Promise<Ctx | null> => {
   const token = jar.get(COOKIE)?.value;
   if (!token) return null;
   const rows = await db
-    .select({ user: schema.users, org: schema.orgs })
+    .select({ user: schema.users, org: schema.orgs, supportAdminId: schema.sessions.supportAdminId, grace: schema.platformSettings.graceDays })
     .from(schema.sessions)
     .innerJoin(schema.users, eq(schema.users.id, schema.sessions.userId))
     .innerJoin(schema.orgs, eq(schema.orgs.id, schema.users.orgId))
+    .leftJoin(schema.platformSettings, eq(schema.platformSettings.id, 1))
     .where(and(eq(schema.sessions.tokenHash, sha256(token)), gt(schema.sessions.expiresAt, new Date())))
     .limit(1);
   const r = rows[0];
   if (!r || !r.user.active) return null;
-  // Owners and managers can look across branches; front desk and trainers stay on their own branch.
-  const roaming = r.user.role === "owner" || r.user.role === "manager" || !r.user.branchId;
-  const picked = jar.get(BRANCH_COOKIE)?.value;
-  let branchId: string | null = roaming ? (picked && picked !== "all" ? picked : null) : r.user.branchId;
-  if (branchId) {
-    const ok = await db.select({ id: schema.branches.id }).from(schema.branches)
-      .where(and(eq(schema.branches.id, branchId), eq(schema.branches.orgId, r.org.id))).limit(1);
-    if (!ok.length) branchId = null;
+  let supportBy: string | null = null;
+  if (r.supportAdminId) {
+    const [a] = await db.select({ name: schema.platformAdmins.name }).from(schema.platformAdmins).where(eq(schema.platformAdmins.id, r.supportAdminId));
+    supportBy = a?.name ?? "Support";
   }
+  const t = today();
+  const status = gymStatus(r.org, t, r.grace ?? 7);
   return {
     userId: r.user.id, name: r.user.name, email: r.user.email, role: r.user.role,
-    orgId: r.org.id, homeBranchId: r.user.branchId, branchId, org: r.org,
+    orgId: r.org.id, org: r.org, supportBy,
+    subscription: { status, notice: subscriptionNotice(r.org, status, t) },
   };
 });
 
@@ -77,10 +79,8 @@ export const getCtx = cache(async (): Promise<Ctx | null> => {
 export async function requireCtx(permission?: Permission): Promise<Ctx> {
   const ctx = await getCtx();
   if (!ctx) redirect("/login");
+  // A gym that is suspended or has an unpaid, expired subscription is locked; Super Admin support sessions still get in.
+  if (!canUseApp(ctx.subscription.status) && !ctx.supportBy) redirect("/locked");
   if (permission && !can(ctx.role, permission)) redirect("/dashboard?error=" + encodeURIComponent("You don't have permission for that."));
   return ctx;
-}
-
-export async function setBranchCookie(branchId: string) {
-  (await cookies()).set(BRANCH_COOKIE, branchId, { httpOnly: true, sameSite: "lax", path: "/", maxAge: 365 * 86400 });
 }
