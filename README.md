@@ -14,7 +14,7 @@ Gym management software sold as a SaaS to single-location gyms in India. Each gy
 | GST | Tax invoices with SAC 999723, CGST and SGST split, IGST for members from another state, gapless numbering per financial year (`INV/26-27/00001`), printable or saved as PDF, GST register to copy into Excel |
 | Payments | UPI, cash, card and bank transfer with reference numbers; collect dues against the oldest unpaid invoice first |
 | Check-in | Type or scan a member ID or mobile number; expired and frozen members are turned away; dues and renewals are flagged; one visit a day is counted |
-| Classes | Weekly schedule per branch, bookings with capacity and automatic waitlist that moves up when someone cancels |
+| Classes | Weekly schedule, bookings with capacity and automatic waitlist that moves up when someone cancels |
 | Leads | Enquiry board from new to joined or lost, follow-up dates, convert into a member in one step |
 | Reports | Renewal rate, collections by month, plan and payment mode, busiest hours and weekdays, new members, paid-up members who have stopped coming |
 | Staff and roles | Owner, manager, front desk and trainer, each with set permissions; key actions are written to an audit log |
