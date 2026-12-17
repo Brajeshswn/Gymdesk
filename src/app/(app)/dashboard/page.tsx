@@ -7,6 +7,7 @@ import { dashboard } from "@/lib/services/reports";
 import { schedule } from "@/lib/services/classes";
 import { fillTemplate, whatsappLink } from "@/lib/services/members";
 import { Flash, Kpi, type SP } from "@/components/ui";
+import { messageCounts, whatsappApiReady } from "@/lib/services/automation";
 
 export const metadata = { title: "Dashboard" };
 
@@ -15,7 +16,7 @@ const short = (p: number) => (p >= 1e7 ? "₹" + (p / 1e7).toFixed(1) + "L" : in
 export default async function Dashboard({ searchParams }: { searchParams: SP }) {
   const sp = await searchParams;
   const ctx = await requireCtx();
-  const [d, week] = await Promise.all([dashboard(ctx), schedule(ctx, 1)]);
+  const [d, week, wa] = await Promise.all([dashboard(ctx), schedule(ctx, 1), messageCounts(ctx)]);
   const money = can(ctx.role, "reports.view");
   const t = today();
   const month = new Date().toLocaleDateString("en-IN", { month: "long", timeZone: "Asia/Kolkata" });
@@ -37,6 +38,15 @@ export default async function Dashboard({ searchParams }: { searchParams: SP }) 
             ))}</div>
           </div>
         </section>
+      )}
+      {can(ctx.role, "payments.collect") && (
+        <div className="autopilot">
+          <b className="dot">WhatsApp autopilot</b>
+          <span>{wa.sentToday} sent today</span>
+          {wa.queued > 0 && <span><b>{wa.queued}</b> waiting for you to send</span>}
+          <span>Morning report: {wa.reportStatus === "sent" ? "sent" : wa.reportStatus === "queued" ? "ready to send" : ctx.org.dailyReport ? "goes out around 9 AM" : "off"}</span>
+          <Link className="btn s" style={{ marginLeft: "auto" }} href="/whatsapp" title={whatsappApiReady() ? "Sending automatically" : "Tap-to-send mode"}>{wa.queued ? "Send now" : "Open"}</Link>
+        </div>
       )}
       <div className="kpis">
         <Kpi label="Active members" value={d.active} href="/members?f=active" />

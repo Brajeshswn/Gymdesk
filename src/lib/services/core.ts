@@ -102,6 +102,8 @@ export async function sellPlan(tx: Tx, ctx: SCtx, input: SellInput) {
       amountPaise: paid, mode: input.mode, reference: input.reference || null, paidOn: t, receivedBy: ctx.userId,
     });
   }
+  // Renewed: any WhatsApp reminder still waiting for this member is no longer needed.
+  await tx.execute(sql`update messages set status = 'skipped' where org_id = ${ctx.orgId} and member_id = ${member.id} and status = 'queued'`);
   await audit(tx, ctx, "plan.sold", "membership", ms.id, { plan: plan.name, net, discount, paid, invoice: number });
   return { membership: ms, invoice: inv };
 }

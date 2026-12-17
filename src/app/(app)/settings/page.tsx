@@ -2,7 +2,9 @@ import { requireCtx } from "@/lib/auth";
 import { can } from "@/lib/permissions";
 import { inr } from "@/lib/money";
 import { listPlans } from "@/lib/services/gym";
-import { changePasswordAction, savePlanAction, updateGymAction } from "@/app/actions";
+import { automationSettingsAction, changePasswordAction, savePlanAction, updateGymAction } from "@/app/actions";
+import { morningReport, reportText, whatsappApiReady } from "@/lib/services/automation";
+import { today } from "@/lib/dates";
 import { Flash, type SP } from "@/components/ui";
 
 export const metadata = { title: "Settings" };
@@ -14,6 +16,7 @@ export default async function Settings({ searchParams }: { searchParams: SP }) {
   const owner = can(ctx.role, "staff.manage");
   const plans = owner ? await listPlans(ctx) : [];
   const o = ctx.org;
+  const preview = owner ? reportText(o, today(), await morningReport(o)) : "";
   return (
     <>
       <div className="top"><h1>{owner ? "Settings" : "My account"}</h1></div>
@@ -33,6 +36,24 @@ export default async function Settings({ searchParams }: { searchParams: SP }) {
             <label className="row" style={{ marginTop: 12 }}><input type="checkbox" name="pricesIncludeGst" defaultChecked={o.pricesIncludeGst} />Plan prices include GST</label>
             <label style={{ marginTop: 12 }}>Renewal reminder message<textarea name="reminderTemplate" rows={3} defaultValue={o.reminderTemplate} /></label>
             <p className="note">Use {"{name}"}, {"{plan}"}, {"{gym}"} and {"{date}"}. The GSTIN's first two digits set your state, so members from other states are billed IGST.</p>
+            <div className="act"><button className="btn p" type="submit">Save</button></div>
+          </form>
+        )}
+        {owner && (
+          <form action={automationSettingsAction} className="panel" id="autopilot">
+            <h2>WhatsApp autopilot</h2>
+            <p className="note" style={{ marginTop: 0 }}>Runs every morning around 9 AM. Each member gets a reminder once per plan, never twice, and reminders stop as soon as they renew.
+              {whatsappApiReady() ? " Messages go out automatically from the gym's WhatsApp Business number." : " Until a WhatsApp Business number is connected, messages wait in the WhatsApp page for the desk to send with one tap."}</p>
+            <label className="row"><input type="checkbox" name="autoReminders" defaultChecked={o.autoReminders} />Remind members {o.reminderDays} days before their plan ends</label>
+            <label className="row" style={{ marginTop: 8 }}><input type="checkbox" name="expiryNotice" defaultChecked={o.expiryNotice} />Message members whose plan has just ended and who haven't renewed</label>
+            <label className="row" style={{ marginTop: 8 }}><input type="checkbox" name="dailyReport" defaultChecked={o.dailyReport} />Send me a morning report on WhatsApp</label>
+            <div className="fg" style={{ marginTop: 12 }}>
+              <label>Send the report to<input name="reportPhone" defaultValue={o.reportPhone ?? ""} placeholder="Owner's mobile, if not on your staff profile" /></label>
+            </div>
+            <label style={{ marginTop: 12 }}>Message when a plan has ended<textarea name="expiredTemplate" rows={3} defaultValue={o.expiredTemplate} /></label>
+            <p className="note">The reminder before a plan ends uses the renewal message in Gym details.</p>
+            <h3 style={{ margin: "14px 0 0" }}>Today's report would read</h3>
+            <p className="bubble">{preview}</p>
             <div className="act"><button className="btn p" type="submit">Save</button></div>
           </form>
         )}

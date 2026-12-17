@@ -9,6 +9,7 @@ import { ensureSaasPlans, getPlatform, startTrial } from "../src/lib/services/pl
 import { gstSplit } from "../src/lib/money";
 import { financialYear } from "../src/lib/dates";
 import { sellPlan, type SCtx } from "../src/lib/services/core";
+import { runGymAutomation } from "../src/lib/services/automation";
 
 let seed = 20261216;
 const r = () => { seed |= 0; seed = (seed + 0x6d2b79f5) | 0; let t = Math.imul(seed ^ (seed >>> 15), 1 | seed); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
@@ -123,6 +124,15 @@ async function main() {
       followUpOn: addDays(T, ri(-4, 6)), notes: pick(notes), createdAt: new Date(Date.now() - ri(0, 40) * 86400000),
     });
   }
+  // WhatsApp autopilot history: the last three mornings went out, today's is waiting at the desk.
+  await db.update(schema.orgs).set({ reportPhone: "55500 12345" }).where(eq(schema.orgs.id, org.id));
+  const [o2] = await db.select().from(schema.orgs).where(eq(schema.orgs.id, org.id));
+  for (const back of [3, 2, 1]) {
+    const day = addDays(T, -back);
+    await runGymAutomation(o2, day);
+    await db.update(schema.messages).set({ status: "sent", channel: "api", sentAt: sql`(${day}::date + time '09:02') at time zone ${TZ}` }).where(eq(schema.messages.forDay, day));
+  }
+  await runGymAutomation(o2, T);
   await seedPlatform(org.id, hash);
   console.log(`Seeded ${people.length} members, ${sales.length} invoices, ${rows.length} check-ins.`);
   console.log("Log in as owner@demo.gym / demo1234. Super Admin: admin@demo.gym / admin-demo-1234 at /admin");

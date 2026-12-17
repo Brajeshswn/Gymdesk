@@ -10,6 +10,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
     { href: "/dashboard", label: "Dashboard" },
     { href: "/members", label: "Members" },
     { href: "/checkin", label: "Check-in" },
+    ...(can(ctx.role, "payments.collect") ? [{ href: "/whatsapp", label: "WhatsApp autopilot" }] : []),
     ...(can(ctx.role, "payments.collect") ? [{ href: "/payments", label: "Payments and GST" }] : []),
     { href: "/classes", label: "Classes" },
     ...(can(ctx.role, "leads.manage") ? [{ href: "/leads", label: "Leads" }] : []),

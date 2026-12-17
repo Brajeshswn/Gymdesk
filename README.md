@@ -20,6 +20,29 @@ Gym management software sold as a SaaS to single-location gyms in India. Each gy
 | Staff and roles | Owner, manager, front desk and trainer, each with set permissions; key actions are written to an audit log |
 | Settings | Gym details and GSTIN, GST rate, prices with or without GST, reminder message, membership plans, password |
 
+## WhatsApp autopilot
+
+Every morning around 9 AM IST (Vercel Cron calls `/api/cron/daily`), each active gym gets:
+
+- a renewal reminder for every membership ending within its reminder window, once per membership;
+- a nudge for members whose plan ended in the last 3 days and who haven't renewed;
+- a morning report on the owner's WhatsApp: active memberships, ending soon, recently ended, dues, yesterday's collection and check-ins.
+
+Reminders still waiting are dropped the moment a member renews. Owners switch each part on or off under Settings, and everything is listed on the WhatsApp autopilot page.
+
+**Sending.** Without a WhatsApp Business API number, messages wait on that page and the desk sends each with one tap (it opens WhatsApp with the text typed). To send automatically, set these on the server:
+
+| Variable | What |
+|---|---|
+| `WHATSAPP_TOKEN` | Permanent access token from Meta's WhatsApp Cloud API |
+| `WHATSAPP_PHONE_NUMBER_ID` | The sending number's ID |
+| `WHATSAPP_TEMPLATE_RENEWAL`, `WHATSAPP_TEMPLATE_EXPIRED` | Approved utility templates; body variables are name, plan, gym, date |
+| `WHATSAPP_TEMPLATE_REPORT` | Approved template; variables are gym, date, active, ending soon, ended, dues, collected, check-ins |
+| `WHATSAPP_TEMPLATE_LANG` | Template language code, default `en` |
+| `CRON_SECRET` | Any long random string; Vercel Cron sends it so nobody else can trigger the run |
+
+Meta only lets businesses start a chat with an approved template and charges per message.
+
 ## For you: Super Admin (`/admin`)
 
 | Area | What you can do |

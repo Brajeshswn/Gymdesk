@@ -15,10 +15,14 @@ import { createMember, renew, updateMember } from "@/lib/services/members";
 import { checkIn } from "@/lib/services/checkin";
 import { archiveClass, book, cancelBooking, createClass } from "@/lib/services/classes";
 import { createLead, setLeadStage, STAGES } from "@/lib/services/leads";
+import { markMessage, retryMessage, runGymAutomation } from "@/lib/services/automation";
 
 const s = (fd: FormData, k: string) => String(fd.get(k) ?? "").trim();
 const opt = (fd: FormData, k: string) => s(fd, k) || null;
-const withQ = (path: string, k: string, v: string) => path + (path.includes("?") ? "&" : "?") + k + "=" + encodeURIComponent(v);
+const withQ = (to: string, k: string, v: string) => {
+  const [path, hash] = to.split("#");
+  return path + (path.includes("?") ? "&" : "?") + k + "=" + encodeURIComponent(v) + (hash ? "#" + hash : "");
+};
 
 /** Runs an action; known problems go back to the form as a message, success goes on with a confirmation. */
 async function run(back: string, fn: () => Promise<{ to?: string; msg?: string } | void>) {
@@ -209,6 +213,46 @@ export async function leadStageAction(fd: FormData) {
   await run("/leads", async () => {
     await setLeadStage(await ctxWith("leads.manage"), s(fd, "leadId"), z.enum(STAGES).parse(s(fd, "stage")), opt(fd, "followUpOn"));
     return { msg: "Lead updated." };
+  });
+}
+
+// ---------- WhatsApp autopilot ----------
+
+export async function automationSettingsAction(fd: FormData) {
+  await run("/settings#autopilot", async () => {
+    const ctx = await ctxWith("staff.manage");
+    const rp = s(fd, "reportPhone");
+    if (rp) phone.parse(rp);
+    await updateGym(ctx, {
+      autoReminders: fd.get("autoReminders") === "on", expiryNotice: fd.get("expiryNotice") === "on", dailyReport: fd.get("dailyReport") === "on",
+      reportPhone: rp || null, expiredTemplate: s(fd, "expiredTemplate") || undefined, gstin: ctx.org.gstin,
+    });
+    return { msg: "WhatsApp autopilot settings saved." };
+  });
+}
+
+export async function runAutomationNowAction() {
+  await run("/whatsapp", async () => {
+    const ctx = await ctxWith("staff.manage");
+    const r = await runGymAutomation(ctx.org);
+    const made = r.reminders + r.expired + (r.report ? 1 : 0);
+    return { msg: made ? `Today's run made ${made} new message${made === 1 ? "" : "s"}: ${r.sent} sent, ${r.queued} waiting for you to send.` : "Nothing new to send today. Everyone due has already been messaged." };
+  });
+}
+
+export async function markMessageAction(fd: FormData) {
+  await run("/whatsapp", async () => {
+    const ctx = await ctxWith("payments.collect");
+    const st = z.enum(["sent", "skipped"]).parse(s(fd, "status"));
+    await markMessage(ctx, s(fd, "id"), st);
+    return { msg: st === "sent" ? "Marked as sent." : "Removed from the list." };
+  });
+}
+
+export async function retryMessageAction(fd: FormData) {
+  await run("/whatsapp?s=failed", async () => {
+    const r = await retryMessage(await ctxWith("payments.collect"), s(fd, "id"));
+    return { msg: r === "sent" ? "Sent." : "WhatsApp refused it again. Check the error shown." };
   });
 }
 

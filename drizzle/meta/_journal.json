@@ -15,6 +15,13 @@
       "when": 1797426998906,
       "tag": "0001_lock_down_public_api",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1797514527548,
+      "tag": "0002_whatsapp_autopilot",
+      "breakpoints": true
     }
   ]
 }

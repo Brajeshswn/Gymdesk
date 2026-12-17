@@ -4,11 +4,12 @@ import { fmtDate } from "@/lib/dates";
 import { platformOverview } from "@/lib/services/platform";
 import { Bars, Kpi } from "@/components/ui";
 import { GymChip } from "../gyms/status";
+import { platformMessageStats, whatsappApiReady } from "@/lib/services/automation";
 
 export const metadata = { title: "Super Admin" };
 
 export default async function Overview() {
-  const o = await platformOverview();
+  const [o, wa] = await Promise.all([platformOverview(), platformMessageStats()]);
   const mx = Math.max(1, ...o.months.map((m) => m.total));
   const plans = new Map<string, number>();
   for (const g of o.gyms) if (g.plan && g.mrr) plans.set(g.plan.name, (plans.get(g.plan.name) ?? 0) + g.mrr);
@@ -33,6 +34,13 @@ export default async function Overview() {
         <Kpi label="Payment due or locked" value={o.count.pastDue} tone="w" href="/admin/gyms?status=past_due" />
         <Kpi label="Active members managed" value={o.members.toLocaleString("en-IN")} />
         <Kpi label="Check-ins, 30 days" value={o.checkins30.toLocaleString("en-IN")} />
+      </div>
+      <div className="autopilot">
+        <b className="dot">WhatsApp autopilot</b>
+        <span>{whatsappApiReady() ? "Business API connected: messages send automatically" : "Business API not connected: gyms send with one tap"}</span>
+        <span>{wa.sent7.toLocaleString("en-IN")} sent in 7 days</span>
+        <span>{wa.queued.toLocaleString("en-IN")} waiting at gyms</span>
+        {wa.failed7 > 0 && <span className="od">{wa.failed7} failed in 7 days</span>}
       </div>
       <div className="grid3">
         <div className="panel"><h2>Trials ending this week</h2><div className="list">

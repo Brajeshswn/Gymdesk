@@ -37,6 +37,14 @@ export const orgs = pgTable("orgs", {
   reminderTemplate: text("reminder_template").notNull().default(
     "Hi {name}, your {plan} membership at {gym} expires on {date}. Renew now to keep training without a break.",
   ),
+  // WhatsApp autopilot: renewal reminders, expiry notices and the owner's morning report.
+  autoReminders: boolean("auto_reminders").notNull().default(true),
+  expiryNotice: boolean("expiry_notice").notNull().default(true),
+  dailyReport: boolean("daily_report").notNull().default(true),
+  reportPhone: text("report_phone"),
+  expiredTemplate: text("expired_template").notNull().default(
+    "Hi {name}, your {plan} membership at {gym} ended on {date}. We miss you! Renew today and get back on track.",
+  ),
   createdAt: createdAt(),
 });
 
@@ -290,3 +298,24 @@ export const adminAudit = pgTable("admin_audit", {
   data: jsonb("data"),
   at: timestamp("at", { withTimezone: true }).notNull().defaultNow(),
 }, (t) => [index("admin_audit_org").on(t.orgId, t.at)]);
+
+// Every automatic WhatsApp message: sent through the WhatsApp Business API when the platform has it
+// connected, otherwise queued for the desk to send with one tap. dedupeKey stops repeats.
+export const messages = pgTable("messages", {
+  id: id(),
+  orgId: orgId(),
+  memberId: uuid("member_id").references(() => members.id, { onDelete: "cascade" }),
+  kind: text("kind").notNull(), // renewal | expired | report
+  dedupeKey: text("dedupe_key").notNull(),
+  toName: text("to_name").notNull(),
+  toPhone: text("to_phone").notNull(),
+  body: text("body").notNull(),
+  params: jsonb("params").$type<string[]>().notNull().default([]), // template values, in order
+  status: text("status").notNull().default("queued"), // queued | sent | failed | skipped
+  channel: text("channel").notNull().default("manual"), // api | manual
+  providerId: text("provider_id"),
+  error: text("error"),
+  forDay: date("for_day").notNull(),
+  sentAt: timestamp("sent_at", { withTimezone: true }),
+  createdAt: createdAt(),
+}, (t) => [uniqueIndex("messages_org_key").on(t.orgId, t.dedupeKey), index("messages_org_status").on(t.orgId, t.status, t.forDay)]);
