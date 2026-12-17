@@ -6,6 +6,7 @@ import { canUseApp, gymStatus } from "@/lib/subscription";
 import { UserError, type SCtx, type Org } from "./core";
 import { fillTemplate } from "./members";
 import { getPlatform } from "./platform";
+import { baseUrlNoRequest } from "@/lib/url";
 
 /*
  * WhatsApp autopilot. Once a day (Vercel Cron, around 9 AM IST) every active gym gets:
@@ -126,8 +127,8 @@ export async function runGymAutomation(org: Org, day = today()): Promise<RunResu
   const count = (s: string | null) => { if (s === "sent") res.sent++; else if (s === "failed") res.failed++; else if (s === "queued") res.queued++; return s !== null; };
 
   if (org.autoReminders || org.expiryNotice) {
-    const due = await db.execute<{ ms_id: string; member_id: string; name: string; phone: string; plan: string; end_date: string }>(sql`
-      select cur.id as ms_id, m.id as member_id, m.name, m.phone, p.name as plan, cur.end_date::text from members m
+    const due = await db.execute<{ ms_id: string; member_id: string; name: string; phone: string; plan: string; end_date: string; token: string }>(sql`
+      select cur.id as ms_id, m.id as member_id, m.name, m.phone, m.portal_token as token, p.name as plan, cur.end_date::text from members m
       join lateral (select * from memberships x where x.member_id = m.id and x.status <> 'cancelled' order by x.end_date desc limit 1) cur on true
       join plans p on p.id = cur.plan_id
       where m.org_id = ${org.id} and cur.status = 'active'
@@ -136,10 +137,10 @@ export async function runGymAutomation(org: Org, day = today()): Promise<RunResu
     for (const d of due) {
       const ended = d.end_date < day;
       if (ended ? !org.expiryNotice : !org.autoReminders) continue;
-      const v = { name: d.name.split(" ")[0], plan: d.plan, gym: org.name, date: fmtDate(d.end_date) };
+      const v = { name: d.name.split(" ")[0], plan: d.plan, gym: org.name, date: fmtDate(d.end_date), link: `${baseUrlNoRequest()}/m/${d.token}#pay` };
       const kind: MsgKind = ended ? "expired" : "renewal";
       const body = fillTemplate(ended ? org.expiredTemplate : org.reminderTemplate, v);
-      if (count(await enqueue(org, day, `${kind}:${d.ms_id}`, d.member_id, d.name, { kind, to: d.phone, body, params: [v.name, v.plan, v.gym, v.date] }))) {
+      if (count(await enqueue(org, day, `${kind}:${d.ms_id}`, d.member_id, d.name, { kind, to: d.phone, body, params: [v.name, v.plan, v.gym, v.date, v.link] }))) {
         if (ended) res.expired++; else res.reminders++;
       }
     }

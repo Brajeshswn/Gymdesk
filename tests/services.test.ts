@@ -208,7 +208,7 @@ describe("Super Admin", () => {
 
   it("enforces the plan's member limit", async () => {
     const plans = await listSaasPlans();
-    const tiny = plans[0];
+    const tiny = plans.find((p) => p.monthPaise > 0)!;
     await saveSaasPlan(admin, { id: tiny.id, name: tiny.name, monthPaise: tiny.monthPaise, memberLimit: 1, staffLimit: null, features: [] });
     await db.update(schema.orgs).set({ saasPlanId: tiny.id }).where(eq(schema.orgs.id, B.orgId));
     expect((await gymLimits(B.orgId)).memberLimit).toBe(1);

@@ -124,6 +124,48 @@ async function main() {
       followUpOn: addDays(T, ri(-4, 6)), notes: pick(notes), createdAt: new Date(Date.now() - ri(0, 40) * 86400000),
     });
   }
+  // Expenses for the profit report: the usual monthly bills plus a few one-offs.
+  for (let mo = 5; mo >= 0; mo--) {
+    const d0 = new Date(Date.UTC(+T.slice(0, 4), +T.slice(5, 7) - 1 - mo, 1)).toISOString().slice(0, 10);
+    const inMonth = (day: number) => { const d = addDays(d0, day - 1); return d > T ? T : d; };
+    const ex: [string, number, number, string][] = [
+      ["Rent", 1, 40000, "Monthly rent"], ["Salaries", 1, 62000, "Trainers and desk"], ["Electricity", 10, ri(9000, 14000), "MSEB bill"],
+      ["Internet and phone", 12, 1499, "Broadband"], ["Cleaning", 15, 6000, "Housekeeping contract"],
+      ...(r() < 0.6 ? [["Maintenance", ri(5, 25), ri(2500, 9000), pick(["Treadmill belt", "AC service", "Cable replacement", "Plumbing"])] as [string, number, number, string]] : []),
+      ...(r() < 0.5 ? [["Marketing", ri(3, 20), ri(3000, 12000), pick(["Instagram ads", "Pamphlets", "Google ads"])] as [string, number, number, string]] : []),
+      ...(mo === 3 ? [["Equipment", 8, 45000, "New dumbbell rack and plates"] as [string, number, number, string]] : []),
+    ];
+    for (const [category, day, rs, note] of ex) {
+      if (inMonth(day) > T) continue;
+      await db.insert(schema.expenses).values({ orgId: org.id, day: inMonth(day), category, amountPaise: rs * 100, mode: rs > 20000 ? "bank_transfer" : pick(["cash", "upi"] as const), note, byUser: owner.id });
+    }
+  }
+  // Workout and diet plans and monthly measurements for members with a trainer.
+  const tpls = await db.select().from(schema.planTemplates).where(eq(schema.planTemplates.orgId, org.id));
+  const trained = await db.execute<{ id: string; joined_on: string; trainer_id: string | null }>(sql`
+    select id, joined_on::text, trainer_id from members where org_id = ${org.id} order by trainer_id nulls last, joined_on limit 40`);
+  for (const mm of trained) {
+    const w = tpls.filter((x) => x.kind === "workout"), dt = tpls.filter((x) => x.kind === "diet");
+    await db.update(schema.members).set({ workoutPlan: pick(w).body, dietPlan: pick(dt).body }).where(eq(schema.members.id, mm.id));
+    let kg = ri(62, 96) + r();
+    const fat = ri(18, 32);
+    for (let k = 0; k < 6; k++) {
+      const day = addDays(T, -150 + k * 30 + ri(-3, 3));
+      if (day < mm.joined_on) continue;
+      kg -= 0.4 + r() * 1.2;
+      await db.insert(schema.measurements).values({
+        orgId: org.id, memberId: mm.id, day: day > T ? T : day, weightG: Math.round(kg * 1000), bodyFatX10: Math.round((fat - k * 0.6) * 10),
+        waistMm: Math.round((kg * 1.05 + 10) * 10), chestMm: Math.round((kg * 0.9 + 30) * 10), armsMm: Math.round((kg * 0.25 + 12) * 10), byUser: mm.trainer_id ?? t1.id,
+      });
+    }
+  }
+  // Two members paid from the app; the desk still has to confirm.
+  const owing = await db.execute<{ member_id: string; due: string }>(sql`
+    select i.member_id, sum(i.total_paise) - coalesce((select sum(amount_paise) from payments y where y.member_id = i.member_id),0) as due
+    from invoices i where i.org_id = ${org.id} group by i.member_id having sum(i.total_paise) - coalesce((select sum(amount_paise) from payments y where y.member_id = i.member_id),0) > 0 limit 2`);
+  for (const [i, w] of owing.entries()) {
+    await db.insert(schema.payClaims).values({ orgId: org.id, memberId: w.member_id, amountPaise: Number(w.due), utr: String(434500000000 + ri(100000, 999999) + i), createdAt: new Date(Date.now() - ri(1, 5) * 3600_000) });
+  }
   // WhatsApp autopilot history: the last three mornings went out, today's is waiting at the desk.
   await db.update(schema.orgs).set({ reportPhone: "55500 12345" }).where(eq(schema.orgs.id, org.id));
   const [o2] = await db.select().from(schema.orgs).where(eq(schema.orgs.id, org.id));

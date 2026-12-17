@@ -13,8 +13,10 @@ export default async function AppLayout({ children }: { children: React.ReactNod
     ...(can(ctx.role, "payments.collect") ? [{ href: "/whatsapp", label: "WhatsApp autopilot" }] : []),
     ...(can(ctx.role, "payments.collect") ? [{ href: "/payments", label: "Payments and GST" }] : []),
     { href: "/classes", label: "Classes" },
+    ...(can(ctx.role, "training.manage") ? [{ href: "/training", label: "Workouts and diet" }] : []),
     ...(can(ctx.role, "leads.manage") ? [{ href: "/leads", label: "Leads" }] : []),
     ...(can(ctx.role, "reports.view") ? [{ href: "/reports", label: "Reports" }] : []),
+    ...(can(ctx.role, "expenses.manage") ? [{ href: "/expenses", label: "Expenses and profit" }] : []),
     ...(can(ctx.role, "staff.manage") ? [{ href: "/staff", label: "Staff and roles" }, { href: "/settings", label: "Settings" }] : [{ href: "/settings", label: "My account" }]),
   ];
   return (

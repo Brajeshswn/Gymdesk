@@ -5,13 +5,14 @@ import { fmtDate, TZ } from "@/lib/dates";
 import { todaysCheckins, type CheckinResult } from "@/lib/services/checkin";
 import { checkinAction } from "@/app/actions";
 import { type SP } from "@/components/ui";
+import { ScanButton } from "@/components/client";
 
 export const metadata = { title: "Check-in" };
 
 const hm = (iso: string) => new Date(iso).toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit", timeZone: TZ });
 
 function Result({ r }: { r: CheckinResult | null }) {
-  if (!r) return <div className="res"><h3>Ready</h3><p>Type a member ID such as M1001 or a mobile number and press Enter. A barcode or QR scanner that types the member ID works here too.</p></div>;
+  if (!r) return <div className="res"><h3>Ready</h3><p>Type a member ID such as M1001 or a mobile number and press Enter. Or scan the QR in the member's app with the camera. Members can also check themselves in by scanning the door QR (Settings, Door QR).</p></div>;
   if (r.kind === "not_found") return <div className="res no" role="alert"><h3>Not found</h3><p>No member with “{r.query}”.</p></div>;
   if (r.kind === "denied") return (
     <div className="res no" role="alert"><h3>Entry denied</h3><div className="num">{r.name}</div><p>{r.reason}</p>
@@ -41,7 +42,7 @@ export default async function Checkin({ searchParams }: { searchParams: SP }) {
         <form className="cibox" action={checkinAction}>
           <h2>Front desk</h2>
           <label>Member ID or mobile<input name="q" autoFocus autoComplete="off" placeholder="M1001" required /></label>
-          <div className="act"><button className="btn p" type="submit">Check in</button></div>
+          <div className="act"><button className="btn p" type="submit">Check in</button><ScanButton /></div>
         </form>
         <Result r={r} />
       </div>

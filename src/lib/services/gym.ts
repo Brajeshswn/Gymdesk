@@ -1,3 +1,4 @@
+import { STARTER_TEMPLATES } from "./progress";
 import { and, eq, sql } from "drizzle-orm";
 import { db, schema } from "@/db";
 import { UserError, audit, type SCtx } from "./core";
@@ -21,6 +22,7 @@ export async function createGym(input: { gymName: string; ownerName: string; ema
       orgId: org.id, name: input.ownerName, email, phone: input.phone || null, passwordHash: input.passwordHash, role: "owner",
     }).returning();
     await tx.insert(schema.plans).values(DEFAULT_PLANS.map((p) => ({ ...p, orgId: org.id })));
+    await tx.insert(schema.planTemplates).values(STARTER_TEMPLATES.map((t) => ({ ...t, orgId: org.id })));
     return { org, owner };
   });
 }

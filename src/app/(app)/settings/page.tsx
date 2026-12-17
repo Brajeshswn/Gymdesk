@@ -19,7 +19,7 @@ export default async function Settings({ searchParams }: { searchParams: SP }) {
   const preview = owner ? reportText(o, today(), await morningReport(o)) : "";
   return (
     <>
-      <div className="top"><h1>{owner ? "Settings" : "My account"}</h1></div>
+      <div className="top"><h1>{owner ? "Settings" : "My account"}</h1>{owner && <div className="r"><a className="btn" href="/settings/door">Door QR for check-in</a><a className="btn" href="/members/import">Import members</a></div>}</div>
       <Flash sp={sp} />
       <div className="grid2">
         {owner && (
@@ -35,7 +35,7 @@ export default async function Settings({ searchParams }: { searchParams: SP }) {
             </div>
             <label className="row" style={{ marginTop: 12 }}><input type="checkbox" name="pricesIncludeGst" defaultChecked={o.pricesIncludeGst} />Plan prices include GST</label>
             <label style={{ marginTop: 12 }}>Renewal reminder message<textarea name="reminderTemplate" rows={3} defaultValue={o.reminderTemplate} /></label>
-            <p className="note">Use {"{name}"}, {"{plan}"}, {"{gym}"} and {"{date}"}. The GSTIN's first two digits set your state, so members from other states are billed IGST.</p>
+            <p className="note">Use {"{name}"}, {"{plan}"}, {"{gym}"}, {"{date}"} and {"{link}"} (the member's app link, where they pay by UPI). The GSTIN's first two digits set your state, so members from other states are billed IGST.</p>
             <div className="act"><button className="btn p" type="submit">Save</button></div>
           </form>
         )}

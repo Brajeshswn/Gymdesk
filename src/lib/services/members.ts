@@ -128,8 +128,8 @@ export async function memberProfile(ctx: SCtx, id: string) {
   };
 }
 
-export function fillTemplate(tpl: string, v: { name: string; plan: string; gym: string; date: string }) {
-  return tpl.replaceAll("{name}", v.name).replaceAll("{plan}", v.plan).replaceAll("{gym}", v.gym).replaceAll("{date}", v.date);
+export function fillTemplate(tpl: string, v: { name: string; plan: string; gym: string; date: string; link?: string }) {
+  return tpl.replaceAll("{name}", v.name).replaceAll("{plan}", v.plan).replaceAll("{gym}", v.gym).replaceAll("{date}", v.date).replaceAll("{link}", v.link ?? "").trim();
 }
 
 /** wa.me link; Indian 10-digit numbers get the 91 country code. */

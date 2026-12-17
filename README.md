@@ -20,6 +20,22 @@ Gym management software sold as a SaaS to single-location gyms in India. Each gy
 | Staff and roles | Owner, manager, front desk and trainer, each with set permissions; key actions are written to an audit log |
 | Settings | Gym details and GSTIN, GST rate, prices with or without GST, reminder message, membership plans, password |
 
+## Member app, UPI and QR check-in
+
+- Every member has a private app link (`/m/<token>`), shared from their profile on WhatsApp. No password. It shows a membership card with QR, days left, dues, renewal plans, class booking for the week, their workout and diet plan, and progress charts. It can be added to the home screen.
+- **UPI:** the member pays in any UPI app from a `upi://` link or QR (gym's UPI ID from Settings), then sends the UTR. The desk confirms it under Payments, which records the payment, or the renewal and its GST invoice. Invoices also carry a UPI QR for the balance. Razorpay auto-confirmation is the next step.
+- **Door QR:** Settings, Door QR prints a poster. A member who has opened their app link once on their phone scans it to check themselves in. The desk can also scan the member's QR with the camera on the Check-in page.
+
+## Switching from another app
+
+Members, Import from Excel takes a CSV with Name and Mobile plus optional Plan, Start/End date, Dues, Member ID. It previews every row, flags problems, then imports. Current plans come across without new invoices; dues come across as an opening balance (not a GST invoice).
+
+## Training and money
+
+- Workout and diet templates (five starters per gym), assigned and edited per member; body measurements with history.
+- Expenses by category, and a monthly profit view (collections minus expenses).
+- SaaS plans: Free (25 members), Starter ₹699, Growth ₹1,499, Pro ₹2,999 a month. A gym whose trial ends can carry on Free if it fits.
+
 ## WhatsApp autopilot
 
 Every morning around 9 AM IST (Vercel Cron calls `/api/cron/daily`), each active gym gets:

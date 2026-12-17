@@ -24,7 +24,7 @@ export default async function Members({ searchParams }: { searchParams: SP }) {
   const href = (o: Record<string, string | number>) => "/members?" + new URLSearchParams({ q, f, ...Object.fromEntries(Object.entries(o).map(([k, v]) => [k, String(v)])) });
   return (
     <>
-      <div className="top"><h1>Members</h1>{can(ctx.role, "members.edit") && <Link className="btn p" href="/members/new">Add member</Link>}</div>
+      <div className="top"><h1>Members</h1><div className="r">{can(ctx.role, "staff.manage") && <Link className="btn" href="/members/import">Import from Excel</Link>}{can(ctx.role, "members.edit") && <Link className="btn p" href="/members/new">Add member</Link>}</div></div>
       <Flash sp={sp} />
       <form className="bar" action="/members">
         <input type="search" name="q" defaultValue={q} placeholder="Search by name, member ID or mobile" aria-label="Search members" />

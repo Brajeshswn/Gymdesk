@@ -34,7 +34,7 @@ describe("WhatsApp autopilot", () => {
     const [m] = await msgs("renewal");
     expect(m.body).toContain("Hi Ravi");
     expect(m.status).toBe("queued");
-    expect(m.params).toEqual(["Ravi", "Monthly", "Autopilot Gym", expect.any(String)]);
+    expect(m.params).toEqual(["Ravi", "Monthly", "Autopilot Gym", expect.any(String), expect.stringContaining("/m/")]);
     const r2 = await runGymAutomation(await org(), addDays(day, 1));
     expect(r2.reminders).toBe(0);
     expect(await msgs("renewal")).toHaveLength(1);

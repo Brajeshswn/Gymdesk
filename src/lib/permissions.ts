@@ -13,6 +13,8 @@ export const PERMISSIONS = {
   "classes.manage": { label: "Manage class schedule", roles: ["owner", "manager"] },
   "classes.book": { label: "Book members into classes", roles: ["owner", "manager", "front_desk", "trainer"] },
   "leads.manage": { label: "Manage leads", roles: ["owner", "manager", "front_desk"] },
+  "training.manage": { label: "Workout and diet plans, measurements", roles: ["owner", "manager", "trainer"] },
+  "expenses.manage": { label: "Record expenses", roles: ["owner", "manager"] },
   "staff.manage": { label: "Staff and settings", roles: ["owner"] },
 } as const satisfies Record<string, { label: string; roles: Role[] }>;
 

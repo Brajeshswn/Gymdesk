@@ -55,7 +55,7 @@ export async function gstRegister(ctx: SCtx, from: string, to: string) {
   return db.execute<{ number: string; issued_on: string; member: string; sac: string; taxable_paise: number; cgst_paise: number; sgst_paise: number; igst_paise: number; total_paise: number }>(sql`
     select i.number, i.issued_on::text, m.name as member, i.sac, i.taxable_paise, i.cgst_paise, i.sgst_paise, i.igst_paise, i.total_paise
     from invoices i join members m on m.id = i.member_id
-    where i.org_id = ${ctx.orgId} and i.issued_on between ${from} and ${to}
+    where i.org_id = ${ctx.orgId} and i.kind = 'tax' and i.issued_on between ${from} and ${to}
     order by i.number`);
 }
 
@@ -82,8 +82,8 @@ export async function dashboard(ctx: SCtx) {
   const [dues] = await db.execute<{ due: string }>(sql`
     select coalesce(sum(i.total_paise),0) - coalesce((select sum(y.amount_paise) from payments y join members m2 on m2.id = y.member_id where y.org_id = ${ctx.orgId}),0) as due
     from invoices i join members m on m.id = i.member_id where i.org_id = ${ctx.orgId}`);
-  const expiring = await db.execute<{ id: string; name: string; phone: string; code: string; end_date: string; plan: string }>(sql`
-    select m.id, m.name, m.phone, m.code, cur.end_date::text, p.name as plan from members m
+  const expiring = await db.execute<{ id: string; name: string; phone: string; code: string; end_date: string; plan: string; token: string }>(sql`
+    select m.id, m.name, m.phone, m.code, m.portal_token as token, cur.end_date::text, p.name as plan from members m
     join lateral (select * from memberships x where x.member_id = m.id and x.status <> 'cancelled' order by x.end_date desc limit 1) cur on true
     join plans p on p.id = cur.plan_id
     where m.org_id = ${ctx.orgId} and cur.status = 'active' and cur.end_date between ${addDays(t, -7)} and ${addDays(t, ctx.org.reminderDays)}

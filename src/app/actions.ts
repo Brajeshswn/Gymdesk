@@ -7,15 +7,18 @@ import { db, schema } from "@/db";
 import { endSession, getCtx, hashPassword, requireCtx, startSession, verifyPassword } from "@/lib/auth";
 import { can, type Permission } from "@/lib/permissions";
 import { toPaise } from "@/lib/money";
-import { fmtDate } from "@/lib/dates";
+import { fmtDate, today } from "@/lib/dates";
 import { UserError, PAY_MODES, collectDue, freeze, unfreeze } from "@/lib/services/core";
 import { addStaff, createGym, savePlan, setStaffActive, updateGym } from "@/lib/services/gym";
-import { startTrial } from "@/lib/services/platform";
+import { chooseFreePlan, startTrial } from "@/lib/services/platform";
 import { createMember, renew, updateMember } from "@/lib/services/members";
 import { checkIn } from "@/lib/services/checkin";
 import { archiveClass, book, cancelBooking, createClass } from "@/lib/services/classes";
 import { createLead, setLeadStage, STAGES } from "@/lib/services/leads";
 import { markMessage, retryMessage, runGymAutomation } from "@/lib/services/automation";
+import { decideClaim, newDoorCode, newPortalLink } from "@/lib/services/portal";
+import { addMeasurement, deleteTemplate, saveTemplate, setMemberPlans } from "@/lib/services/progress";
+import { addExpense, deleteExpense, EXPENSE_CATEGORIES } from "@/lib/services/expenses";
 
 const s = (fd: FormData, k: string) => String(fd.get(k) ?? "").trim();
 const opt = (fd: FormData, k: string) => s(fd, k) || null;
@@ -216,6 +219,83 @@ export async function leadStageAction(fd: FormData) {
   });
 }
 
+// ---------- member app, UPI, progress, expenses ----------
+
+const num = (fd: FormData, k: string) => (s(fd, k) === "" ? null : Number(s(fd, k)));
+
+export async function newPortalLinkAction(fd: FormData) {
+  const id = s(fd, "memberId");
+  await run(`/members/${id}#app`, async () => {
+    await newPortalLink(await ctxWith("members.edit"), id);
+    return { msg: "New member app link made. The old one no longer works." };
+  });
+}
+
+export async function addMeasurementAction(fd: FormData) {
+  const id = s(fd, "memberId");
+  await run(`/members/${id}#progress`, async () => {
+    await addMeasurement(await ctxWith("training.manage"), id, {
+      day: opt(fd, "day") ?? undefined, weightKg: num(fd, "weight"), bodyFat: num(fd, "fat"), chest: num(fd, "chest"), waist: num(fd, "waist"),
+      hips: num(fd, "hips"), arms: num(fd, "arms"), thighs: num(fd, "thighs"), notes: opt(fd, "notes"),
+    });
+    return { msg: "Measurements saved." };
+  });
+}
+
+export async function memberPlansAction(fd: FormData) {
+  const id = s(fd, "memberId");
+  await run(`/members/${id}#training`, async () => {
+    await setMemberPlans(await ctxWith("training.manage"), id, { workoutPlan: opt(fd, "workoutPlan"), dietPlan: opt(fd, "dietPlan") });
+    return { msg: "Plans saved. The member sees them in their app." };
+  });
+}
+
+export async function saveTemplateAction(fd: FormData) {
+  await run("/training", async () => {
+    await saveTemplate(await ctxWith("training.manage"), { id: opt(fd, "id"), kind: z.enum(["workout", "diet"]).parse(s(fd, "kind")), name: s(fd, "name"), body: s(fd, "body") });
+    return { msg: "Template saved." };
+  });
+}
+
+export async function deleteTemplateAction(fd: FormData) {
+  await run("/training", async () => {
+    await deleteTemplate(await ctxWith("training.manage"), s(fd, "id"));
+    return { msg: "Template deleted." };
+  });
+}
+
+export async function addExpenseAction(fd: FormData) {
+  await run("/expenses", async () => {
+    await addExpense(await ctxWith("expenses.manage"), {
+      day: s(fd, "day") || today(), category: z.enum(EXPENSE_CATEGORIES).parse(s(fd, "category")), amountPaise: toPaise(s(fd, "amount") || 0),
+      mode: payMode.parse(s(fd, "mode") || "cash"), note: opt(fd, "note"),
+    });
+    return { msg: "Expense recorded." };
+  });
+}
+
+export async function deleteExpenseAction(fd: FormData) {
+  await run("/expenses", async () => {
+    await deleteExpense(await ctxWith("expenses.manage"), s(fd, "id"));
+    return { msg: "Expense removed." };
+  });
+}
+
+export async function decideClaimAction(fd: FormData) {
+  await run("/payments", async () => {
+    const ok = s(fd, "op") === "confirm";
+    await decideClaim(await ctxWith("payments.collect"), s(fd, "id"), ok);
+    return { msg: ok ? "UPI payment confirmed and recorded." : "Marked as not received." };
+  });
+}
+
+export async function newDoorCodeAction() {
+  await run("/settings/door", async () => {
+    await newDoorCode(await ctxWith("staff.manage"));
+    return { msg: "New door QR made. Print it and replace the old one." };
+  });
+}
+
 // ---------- WhatsApp autopilot ----------
 
 export async function automationSettingsAction(fd: FormData) {
@@ -312,4 +392,12 @@ export async function changePasswordAction(fd: FormData) {
     await db.update(schema.users).set({ passwordHash: await hashPassword(next) }).where(eq(schema.users.id, u.id));
     return { msg: "Password changed." };
   });
+}
+
+export async function chooseFreePlanAction() {
+  const ctx = await getCtx();
+  if (!ctx || ctx.role !== "owner") redirect("/login");
+  await chooseFreePlan(ctx.orgId);
+  revalidatePath("/", "layout");
+  redirect("/dashboard?ok=" + encodeURIComponent("You're on the Free plan now. Upgrade any time as you grow."));
 }

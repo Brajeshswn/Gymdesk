@@ -10,10 +10,14 @@ export type AdminCtx = { adminId: string; name: string; email: string };
 export type SaasPlan = typeof schema.saasPlans.$inferSelect;
 
 export const DEFAULT_SAAS_PLANS = [
-  { name: "Starter", monthPaise: 99900, memberLimit: 150, staffLimit: 2, sort: 1, features: ["Members, plans and renewals", "GST invoices and payments", "Front desk check-in", "2 staff logins"] },
-  { name: "Growth", monthPaise: 199900, memberLimit: 500, staffLimit: 8, sort: 2, isDefault: true, features: ["Everything in Starter", "Classes and bookings", "Leads and follow-ups", "Reports", "8 staff logins"] },
-  { name: "Pro", monthPaise: 349900, memberLimit: null, staffLimit: null, sort: 3, features: ["Everything in Growth", "Unlimited members and staff", "Priority support"] },
+  { name: "Free", monthPaise: 0, memberLimit: 25, staffLimit: 1, sort: 0, features: ["Up to 25 members", "Members, renewals and GST invoices", "Check-in and member app", "1 login"] },
+  { name: "Starter", monthPaise: 69900, memberLimit: 150, staffLimit: 3, sort: 1, features: ["Up to 150 members", "Member app with QR check-in and UPI", "WhatsApp autopilot", "Excel import", "3 staff logins"] },
+  { name: "Growth", monthPaise: 149900, memberLimit: 500, staffLimit: 8, sort: 2, isDefault: true, features: ["Everything in Starter", "Up to 500 members", "Classes, bookings and waitlists", "Leads, workouts and diet plans", "Expenses and profit reports", "8 staff logins"] },
+  { name: "Pro", monthPaise: 299900, memberLimit: null, staffLimit: null, sort: 3, features: ["Everything in Growth", "Unlimited members and staff", "WhatsApp Business API sending", "Priority support"] },
 ];
+
+/** A gym on a free plan never runs out: it is paid up indefinitely. */
+export const FREE_FOREVER = "2099-12-31";
 
 export async function adminAudit(admin: AdminCtx | null, orgId: string | null, action: string, data?: unknown) {
   await db.insert(schema.adminAudit).values({ adminId: admin?.adminId ?? null, orgId, action, data: data ?? null });
@@ -119,10 +123,17 @@ export async function onboardGym(admin: AdminCtx, input: { gymName: string; city
   return org;
 }
 
-export async function setGymPlan(admin: AdminCtx, orgId: string, planId: string, cycle: "monthly" | "annual") {
+export async function setGymPlan(admin: AdminCtx | null, orgId: string, planId: string, cycle: "monthly" | "annual") {
   const [p] = await db.select().from(schema.saasPlans).where(eq(schema.saasPlans.id, planId));
   if (!p) throw new UserError("Pick a plan.");
-  await db.update(schema.orgs).set({ saasPlanId: planId, billingCycle: cycle }).where(eq(schema.orgs.id, orgId));
+  const [o] = await db.select().from(schema.orgs).where(eq(schema.orgs.id, orgId));
+  if (!o) throw new UserError("Gym not found.");
+  if (p.monthPaise === 0 && p.memberLimit != null && (await activeMemberCount(orgId)) > p.memberLimit) {
+    throw new UserError(`This gym has more than ${p.memberLimit} active members, so it can't use the ${p.name} plan.`);
+  }
+  // Free plan: never expires. Leaving it: the gym pays from today.
+  const paidUntil = p.monthPaise === 0 ? FREE_FOREVER : o.paidUntil === FREE_FOREVER ? addDays(today(), -1) : o.paidUntil;
+  await db.update(schema.orgs).set({ saasPlanId: planId, billingCycle: cycle, paidUntil }).where(eq(schema.orgs.id, orgId));
   await adminAudit(admin, orgId, "gym.plan_changed", { plan: p.name, cycle });
 }
 
@@ -232,3 +243,18 @@ export async function activeMemberCount(orgId: string) {
   return Number(r.n);
 }
 
+
+/** After the trial, a small gym can carry on for free instead of being locked. */
+export async function chooseFreePlan(orgId: string) {
+  const free = (await listSaasPlans()).find((p) => p.monthPaise === 0 && p.active);
+  if (!free) throw new UserError("There is no free plan right now. Contact support.");
+  await setGymPlan(null, orgId, free.id, "monthly");
+  return free;
+}
+
+export async function freePlanFor(orgId: string) {
+  const free = (await listSaasPlans()).find((p) => p.monthPaise === 0 && p.active);
+  if (!free) return null;
+  const n = await activeMemberCount(orgId);
+  return { plan: free, fits: free.memberLimit == null || n <= free.memberLimit, members: n };
+}

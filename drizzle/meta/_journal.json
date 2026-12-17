@@ -22,6 +22,13 @@
       "when": 1797514527548,
       "tag": "0002_whatsapp_autopilot",
       "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1797517114550,
+      "tag": "0003_member_app_import_expenses",
+      "breakpoints": true
     }
   ]
 }

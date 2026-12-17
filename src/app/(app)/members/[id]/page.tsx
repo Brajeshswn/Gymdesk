@@ -7,8 +7,10 @@ import { addDays, daysBetween, fmtDate, today } from "@/lib/dates";
 import { PAY_MODE_LABEL } from "@/lib/services/core";
 import { listPlans, listTrainers } from "@/lib/services/gym";
 import { fillTemplate, memberProfile, whatsappLink } from "@/lib/services/members";
-import { checkinAction, collectAction, freezeAction, renewAction, updateMemberAction } from "@/app/actions";
-import { PlanAmount } from "@/components/client";
+import { addMeasurementAction, checkinAction, collectAction, freezeAction, memberPlansAction, newPortalLinkAction, renewAction, updateMemberAction } from "@/app/actions";
+import { CopyButton, PlanAmount, TemplateArea } from "@/components/client";
+import { listMeasurements, listTemplates } from "@/lib/services/progress";
+import { baseUrl } from "@/lib/url";
 import { Chip, Flash, initials, type SP } from "@/components/ui";
 import { MemberFields, PayFields } from "../form";
 
@@ -20,13 +22,15 @@ export default async function MemberPage({ params, searchParams }: { params: Pro
   if (!/^[0-9a-f-]{36}$/i.test(id)) notFound();
   const p = await memberProfile(ctx, id);
   if (!p) notFound();
-  const [plans, trainers] = await Promise.all([listPlans(ctx, true), listTrainers(ctx)]);
+  const training = can(ctx.role, "training.manage");
+  const [plans, trainers, meas, templates, base] = await Promise.all([listPlans(ctx, true), listTrainers(ctx), listMeasurements(ctx, id), training ? listTemplates(ctx) : Promise.resolve([]), baseUrl()]);
+  const appLink = `${base}/m/${p.member.portalToken}`;
   const { member: m, current: cur } = p;
   const t = today();
   const left = cur ? daysBetween(t, cur.end_date) : null;
   const visits = new Set(p.visits);
   const collect = can(ctx.role, "payments.collect");
-  const msg = cur ? fillTemplate(ctx.org.reminderTemplate, { name: m.name.split(" ")[0], plan: cur.plan, gym: ctx.org.name, date: fmtDate(cur.end_date) }) : `Hi ${m.name.split(" ")[0]}, `;
+  const msg = cur ? fillTemplate(ctx.org.reminderTemplate, { name: m.name.split(" ")[0], plan: cur.plan, gym: ctx.org.name, date: fmtDate(cur.end_date), link: appLink + "#pay" }) : `Hi ${m.name.split(" ")[0]}, `;
   return (
     <>
       <div className="top">
@@ -107,6 +111,59 @@ export default async function MemberPage({ params, searchParams }: { params: Pro
             <div className="li" key={x.id}><div className="t"><b>{x.plan}</b><small>{fmtDate(x.start_date, false)} – {fmtDate(x.end_date)}{x.discount_paise ? ` · ${inr(x.discount_paise)} off` : ""}</small></div><span className="sub">{x.status}</span></div>
           ))}
         </div></div>
+        <div className="panel" id="app">
+          <h2>Member app</h2>
+          <p className="sub" style={{ marginTop: 0 }}>{m.name.split(" ")[0]}'s own page: membership card with QR, class booking, UPI payment, workout and diet plan, progress. No password needed.</p>
+          <div className="linkbox"><code>{appLink}</code></div>
+          <div className="act" style={{ flexWrap: "wrap" }}>
+            <a className="btn p s" target="_blank" rel="noopener" href={whatsappLink(m.phone, `Hi ${m.name.split(" ")[0]}, here is your ${ctx.org.name} membership app. Book classes, pay by UPI and check in by scanning the QR at the door: ${appLink}\nSave it to your home screen. Please keep this link private.`)}>Send on WhatsApp</a>
+            <CopyButton text={appLink} label="Copy link" />
+            <a className="btn s" href={appLink} target="_blank" rel="noopener">Open</a>
+            {can(ctx.role, "members.edit") && <form action={newPortalLinkAction}><input type="hidden" name="memberId" value={m.id} /><button className="btn s" type="submit" title="Use if the link was shared with someone else">New link</button></form>}
+          </div>
+        </div>
+        <div className="panel" id="progress">
+          <h2>Progress</h2>
+          {meas.length ? (
+            <div className="tw" style={{ marginBottom: 12 }}><table>
+              <thead><tr><th>Date</th><th>Weight</th><th>Fat %</th><th>Waist</th><th>Chest</th><th>Arms</th></tr></thead>
+              <tbody>{meas.slice(0, 8).map((x) => (
+                <tr key={x.id}><td>{fmtDate(x.day, false)}</td><td>{x.weightG == null ? "" : (x.weightG / 1000).toFixed(1) + " kg"}</td><td>{x.bodyFatX10 == null ? "" : (x.bodyFatX10 / 10).toFixed(1)}</td>
+                  <td>{x.waistMm == null ? "" : x.waistMm / 10}</td><td>{x.chestMm == null ? "" : x.chestMm / 10}</td><td>{x.armsMm == null ? "" : x.armsMm / 10}</td></tr>
+              ))}</tbody>
+            </table></div>
+          ) : <p className="sub" style={{ marginTop: 0 }}>No measurements yet.</p>}
+          {training && (
+            <details><summary>Add measurements</summary>
+              <form action={addMeasurementAction} style={{ marginTop: 10 }}>
+                <input type="hidden" name="memberId" value={m.id} />
+                <div className="fg">
+                  <label>Date<input type="date" name="day" defaultValue={t} max={t} /></label>
+                  <label>Weight (kg)<input name="weight" type="number" step="0.1" inputMode="decimal" /></label>
+                  <label>Body fat %<input name="fat" type="number" step="0.1" inputMode="decimal" /></label>
+                  <label>Waist (cm)<input name="waist" type="number" step="0.1" inputMode="decimal" /></label>
+                  <label>Chest (cm)<input name="chest" type="number" step="0.1" inputMode="decimal" /></label>
+                  <label>Arms (cm)<input name="arms" type="number" step="0.1" inputMode="decimal" /></label>
+                  <label>Hips (cm)<input name="hips" type="number" step="0.1" inputMode="decimal" /></label>
+                  <label>Thighs (cm)<input name="thighs" type="number" step="0.1" inputMode="decimal" /></label>
+                </div>
+                <div className="act"><button className="btn p s" type="submit">Save</button></div>
+              </form>
+            </details>
+          )}
+        </div>
+        {training ? (
+          <form action={memberPlansAction} className="panel" id="training">
+            <h2>Workout and diet plan</h2>
+            <input type="hidden" name="memberId" value={m.id} />
+            <TemplateArea name="workoutPlan" label="Workout plan" defaultValue={m.workoutPlan ?? ""} templates={templates.filter((x) => x.kind === "workout")} />
+            <div style={{ height: 12 }} />
+            <TemplateArea name="dietPlan" label="Diet plan" defaultValue={m.dietPlan ?? ""} templates={templates.filter((x) => x.kind === "diet")} />
+            <div className="act"><button className="btn p" type="submit">Save plans</button><Link className="btn" href="/training">Edit templates</Link></div>
+          </form>
+        ) : (m.workoutPlan || m.dietPlan) && (
+          <div className="panel"><h2>Workout and diet plan</h2><p className="mpre">{m.workoutPlan}</p><p className="mpre">{m.dietPlan}</p></div>
+        )}
         {can(ctx.role, "members.edit") && (
           <details className="panel">
             <summary>Edit details</summary>

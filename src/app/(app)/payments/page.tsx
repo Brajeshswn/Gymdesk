@@ -4,7 +4,8 @@ import { inr } from "@/lib/money";
 import { fmtDate, monthStart, today } from "@/lib/dates";
 import { PAY_MODES, PAY_MODE_LABEL, type PayMode } from "@/lib/services/core";
 import { duesList, gstRegister, paymentsList } from "@/lib/services/reports";
-import { collectAction } from "@/app/actions";
+import { collectAction, decideClaimAction } from "@/app/actions";
+import { pendingClaims } from "@/lib/services/portal";
 import { Bars, Flash, Kpi, type SP } from "@/components/ui";
 
 export const metadata = { title: "Payments and GST" };
@@ -15,8 +16,8 @@ export default async function Payments({ searchParams }: { searchParams: SP }) {
   const t = today();
   const from = sp.from || monthStart(t), to = sp.to || t;
   const mode = PAY_MODES.includes(sp.mode as PayMode) ? sp.mode : undefined;
-  const [pays, dues, reg] = await Promise.all([
-    paymentsList(ctx, { q: sp.q, mode, from, to, limit: 500 }), duesList(ctx), gstRegister(ctx, from, to),
+  const [pays, dues, reg, claims] = await Promise.all([
+    paymentsList(ctx, { q: sp.q, mode, from, to, limit: 500 }), duesList(ctx), gstRegister(ctx, from, to), pendingClaims(ctx),
   ]);
   const total = pays.reduce((s, p) => s + p.amount_paise, 0);
   const sum = (k: "taxable_paise" | "cgst_paise" | "sgst_paise" | "igst_paise" | "total_paise") => reg.reduce((s, r) => s + r[k], 0);
@@ -26,6 +27,19 @@ export default async function Payments({ searchParams }: { searchParams: SP }) {
     <>
       <div className="top"><h1>Payments and GST</h1></div>
       <Flash sp={sp} />
+      {claims.length > 0 && (
+        <div className="panel" style={{ marginBottom: 16, borderColor: "var(--amb)" }}>
+          <h2>UPI payments to confirm ({claims.length})</h2>
+          <p className="sub" style={{ marginTop: 0 }}>Members paid from their app. Check the UTR in your bank or UPI business app, then confirm. Confirming records the payment and the invoice.</p>
+          <div className="list">{claims.map((c) => (
+            <div className="li" key={c.id}>
+              <div className="t"><Link href={`/members/${c.member_id}`}><b>{c.name}</b></Link><small>{c.code} · {inr(c.amount_paise)} {c.plan ? `for ${c.plan} renewal` : "towards dues"} · UTR {c.utr}</small></div>
+              <form action={decideClaimAction} style={{ display: "flex", gap: 6 }}><input type="hidden" name="id" value={c.id} />
+                <button className="btn s p" name="op" value="confirm" type="submit">Received</button><button className="btn s" name="op" value="reject" type="submit">Not received</button></form>
+            </div>
+          ))}</div>
+        </div>
+      )}
       <form className="bar" action="/payments">
         <label>From<input type="date" name="from" defaultValue={from} /></label>
         <label>To<input type="date" name="to" defaultValue={to} /></label>

@@ -29,8 +29,13 @@ export async function checkIn(ctx: SCtx, query: string, method = "desk"): Promis
   const m = await findMember(ctx, query);
   if (!m) return { kind: "not_found", query };
   const t = today();
-  const cur = await currentMembership(db, ctx, m.id);
-  const status = membershipStatus(cur, t, ctx.org.reminderDays);
+  // A renewal paid in advance starts later; today's entry is decided by the plan running today.
+  const [running] = await db.select().from(schema.memberships)
+    .where(and(eq(schema.memberships.memberId, m.id), eq(schema.memberships.orgId, ctx.orgId), sql`${schema.memberships.status} <> 'cancelled' and ${schema.memberships.startDate} <= ${t} and ${schema.memberships.endDate} >= ${t}`))
+    .orderBy(sql`${schema.memberships.endDate} desc`).limit(1);
+  const latest = await currentMembership(db, ctx, m.id);
+  const cur = running ?? latest;
+  const status = membershipStatus(cur && latest && latest.endDate > cur.endDate && latest.status === "active" ? { ...cur, endDate: latest.endDate } : cur, t, ctx.org.reminderDays);
   if (!cur || status === "expired" || status === "frozen" || cur.startDate > t) {
     const reason = !cur ? "No membership on record." : status === "frozen" ? "Membership is frozen." : cur.startDate > t ? `Membership starts on ${cur.startDate}.` : `Membership ended on ${cur.endDate}.`;
     return { kind: "denied", memberId: m.id, name: m.name, code: m.code, reason, status };
@@ -44,8 +49,8 @@ export async function checkIn(ctx: SCtx, query: string, method = "desk"): Promis
   }
   const [plan] = await db.select({ name: schema.plans.name }).from(schema.plans).where(eq(schema.plans.id, cur.planId));
   return {
-    kind: "ok", memberId: m.id, name: m.name, code: m.code, plan: plan?.name ?? "", endDate: cur.endDate,
-    daysLeft: daysBetween(t, cur.endDate), due: await memberDue(db, ctx, m.id), already, status,
+    kind: "ok", memberId: m.id, name: m.name, code: m.code, plan: plan?.name ?? "", endDate: latest && latest.endDate > cur.endDate ? latest.endDate : cur.endDate,
+    daysLeft: daysBetween(t, latest && latest.endDate > cur.endDate ? latest.endDate : cur.endDate), due: await memberDue(db, ctx, m.id), already, status,
   };
 }
 

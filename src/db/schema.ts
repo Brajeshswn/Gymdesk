@@ -1,3 +1,4 @@
+import { sql } from "drizzle-orm";
 import {
   pgTable, uuid, text, integer, boolean, date, timestamp, time, jsonb, pgEnum,
   uniqueIndex, index, primaryKey, smallint,
@@ -35,15 +36,17 @@ export const orgs = pgTable("orgs", {
   suspended: boolean("suspended").notNull().default(false),
   suspendedReason: text("suspended_reason"),
   reminderTemplate: text("reminder_template").notNull().default(
-    "Hi {name}, your {plan} membership at {gym} expires on {date}. Renew now to keep training without a break.",
+    "Hi {name}, your {plan} membership at {gym} expires on {date}. Renew now to keep training without a break. Pay by UPI here: {link}",
   ),
+  /** Printed on the door: members scan it with their phone to check themselves in. */
+  doorToken: text("door_token").notNull().default(sql`replace(gen_random_uuid()::text, '-', '')`),
   // WhatsApp autopilot: renewal reminders, expiry notices and the owner's morning report.
   autoReminders: boolean("auto_reminders").notNull().default(true),
   expiryNotice: boolean("expiry_notice").notNull().default(true),
   dailyReport: boolean("daily_report").notNull().default(true),
   reportPhone: text("report_phone"),
   expiredTemplate: text("expired_template").notNull().default(
-    "Hi {name}, your {plan} membership at {gym} ended on {date}. We miss you! Renew today and get back on track.",
+    "Hi {name}, your {plan} membership at {gym} ended on {date}. We miss you! Renew today and get back on track: {link}",
   ),
   createdAt: createdAt(),
 });
@@ -96,9 +99,14 @@ export const members = pgTable("members", {
   stateCode: text("state_code"), // for IGST when the member is from another state
   notes: text("notes"),
   joinedOn: date("joined_on").notNull(),
+  /** Secret part of the member's app link (/m/<token>). Regenerate to revoke. */
+  portalToken: text("portal_token").notNull().default(sql`replace(gen_random_uuid()::text, '-', '')`),
+  workoutPlan: text("workout_plan"),
+  dietPlan: text("diet_plan"),
   createdAt: createdAt(),
 }, (t) => [
   uniqueIndex("members_org_code").on(t.orgId, t.code),
+  uniqueIndex("members_portal_token").on(t.portalToken),
   index("members_org_phone").on(t.orgId, t.phone),
 ]);
 
@@ -113,6 +121,8 @@ export const memberships = pgTable("memberships", {
   discountPaise: integer("discount_paise").notNull().default(0),
   status: membershipStatusEnum("status").notNull().default("active"),
   frozenOn: date("frozen_on"),
+  imported: boolean("imported").notNull().default(false), // brought over from earlier records, billed before
+
   createdBy: uuid("created_by").references(() => users.id, { onDelete: "set null" }),
   createdAt: createdAt(),
 }, (t) => [index("memberships_member").on(t.memberId), index("memberships_org_end").on(t.orgId, t.endDate)]);
@@ -133,6 +143,7 @@ export const invoices = pgTable("invoices", {
   issuedOn: date("issued_on").notNull(),
   description: text("description").notNull(),
   sac: text("sac").notNull().default("999723"),
+  kind: text("kind").notNull().default("tax"), // tax | opening (dues carried over on import, not a GST invoice)
   taxablePaise: integer("taxable_paise").notNull(),
   cgstPaise: integer("cgst_paise").notNull().default(0),
   sgstPaise: integer("sgst_paise").notNull().default(0),
@@ -319,3 +330,52 @@ export const messages = pgTable("messages", {
   sentAt: timestamp("sent_at", { withTimezone: true }),
   createdAt: createdAt(),
 }, (t) => [uniqueIndex("messages_org_key").on(t.orgId, t.dedupeKey), index("messages_org_status").on(t.orgId, t.status, t.forDay)]);
+
+// A member says they paid by UPI from the member app; the desk checks the bank and confirms.
+export const payClaims = pgTable("pay_claims", {
+  id: id(),
+  orgId: orgId(),
+  memberId: uuid("member_id").notNull().references(() => members.id, { onDelete: "cascade" }),
+  amountPaise: integer("amount_paise").notNull(),
+  utr: text("utr").notNull(), // the 12-digit UPI reference from the member's app
+  planId: uuid("plan_id").references(() => plans.id, { onDelete: "set null" }), // set when paying for a renewal
+  status: text("status").notNull().default("pending"), // pending | confirmed | rejected
+  decidedBy: uuid("decided_by").references(() => users.id, { onDelete: "set null" }),
+  decidedAt: timestamp("decided_at", { withTimezone: true }),
+  createdAt: createdAt(),
+}, (t) => [index("pay_claims_org_status").on(t.orgId, t.status), uniqueIndex("pay_claims_org_utr").on(t.orgId, t.utr)]);
+
+export const measurements = pgTable("measurements", {
+  id: id(),
+  orgId: orgId(),
+  memberId: uuid("member_id").notNull().references(() => members.id, { onDelete: "cascade" }),
+  day: date("day").notNull(),
+  weightG: integer("weight_g"), // grams, shown as kg with one decimal
+  bodyFatX10: integer("body_fat_x10"), // tenths of a percent
+  chestMm: integer("chest_mm"), waistMm: integer("waist_mm"), hipsMm: integer("hips_mm"), armsMm: integer("arms_mm"), thighsMm: integer("thighs_mm"),
+  notes: text("notes"),
+  byUser: uuid("by_user").references(() => users.id, { onDelete: "set null" }),
+  createdAt: createdAt(),
+}, (t) => [index("measurements_member_day").on(t.memberId, t.day)]);
+
+/** Reusable workout and diet plans a trainer can hand out. */
+export const planTemplates = pgTable("plan_templates", {
+  id: id(),
+  orgId: orgId(),
+  kind: text("kind").notNull(), // workout | diet
+  name: text("name").notNull(),
+  body: text("body").notNull(),
+  createdAt: createdAt(),
+}, (t) => [index("plan_templates_org").on(t.orgId, t.kind)]);
+
+export const expenses = pgTable("expenses", {
+  id: id(),
+  orgId: orgId(),
+  day: date("day").notNull(),
+  category: text("category").notNull(),
+  amountPaise: integer("amount_paise").notNull(),
+  mode: payModeEnum("mode").notNull().default("cash"),
+  note: text("note"),
+  byUser: uuid("by_user").references(() => users.id, { onDelete: "set null" }),
+  createdAt: createdAt(),
+}, (t) => [index("expenses_org_day").on(t.orgId, t.day)]);

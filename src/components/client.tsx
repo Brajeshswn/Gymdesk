@@ -39,3 +39,63 @@ export function PlanAmount({ plans, defaultPlan, allowDiscount }: { plans: { id:
 export function ConfirmButton({ children, message, className }: { children: React.ReactNode; message: string; className?: string }) {
   return <button className={className} type="submit" onClick={(e) => { if (!confirm(message)) e.preventDefault(); }}>{children}</button>;
 }
+
+/** Textarea with a "start from a template" picker above it. */
+export function TemplateArea({ name, label, defaultValue, templates }: { name: string; label: string; defaultValue: string; templates: { id: string; name: string; body: string }[] }) {
+  const [v, setV] = useState(defaultValue);
+  return (
+    <label>{label}
+      {templates.length > 0 && (
+        <select value="" onChange={(e) => { const t = templates.find((x) => x.id === e.target.value); if (t && (!v.trim() || confirm("Replace what's written with this template?"))) setV(t.body); }} aria-label={`Start ${label.toLowerCase()} from a template`}>
+          <option value="">Start from a template…</option>
+          {templates.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
+        </select>
+      )}
+      <textarea name={name} rows={8} value={v} onChange={(e) => setV(e.target.value)} />
+    </label>
+  );
+}
+
+export function CopyButton({ text, label = "Copy" }: { text: string; label?: string }) {
+  const [done, setDone] = useState(false);
+  return <button type="button" className="btn s" onClick={() => navigator.clipboard.writeText(text).then(() => { setDone(true); setTimeout(() => setDone(false), 1500); })}>{done ? "Copied" : label}</button>;
+}
+
+/** Camera QR scanner for the desk: reads a member's app QR and submits the check-in form. */
+export function ScanButton({ inputName = "q" }: { inputName?: string }) {
+  const [on, setOn] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
+  const start = async (btn: HTMLButtonElement) => {
+    const form = btn.closest("form");
+    const BD = (globalThis as unknown as { BarcodeDetector?: new (o: { formats: string[] }) => { detect: (v: HTMLVideoElement) => Promise<{ rawValue: string }[]> } }).BarcodeDetector;
+    if (!BD) { setErr("This browser can't scan. Use Chrome on Android, or a USB QR scanner that types into the box."); return; }
+    let stream: MediaStream;
+    try { stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "environment" } }); } catch { setErr("Camera permission was refused."); return; }
+    setOn(true); setErr(null);
+    const video = document.getElementById("scanvideo") as HTMLVideoElement;
+    video.srcObject = stream; await video.play();
+    const det = new BD({ formats: ["qr_code"] });
+    const stop = () => { stream.getTracks().forEach((t) => t.stop()); setOn(false); };
+    const tick = async () => {
+      if (!video.srcObject) return;
+      const codes = await det.detect(video).catch(() => []);
+      const v = codes[0]?.rawValue?.trim();
+      if (v && form) {
+        stop();
+        (form.elements.namedItem(inputName) as HTMLInputElement).value = v.slice(0, 40);
+        form.requestSubmit();
+        return;
+      }
+      requestAnimationFrame(tick);
+    };
+    tick();
+    (window as unknown as { __stopScan?: () => void }).__stopScan = stop;
+  };
+  return (
+    <>
+      <button type="button" className="btn" onClick={(e) => (on ? (window as unknown as { __stopScan?: () => void }).__stopScan?.() : start(e.currentTarget))}>{on ? "Stop camera" : "Scan member QR"}</button>
+      <video id="scanvideo" playsInline muted style={{ display: on ? "block" : "none", width: "100%", borderRadius: 12, marginTop: 10 }} />
+      {err && <p className="note">{err}</p>}
+    </>
+  );
+}

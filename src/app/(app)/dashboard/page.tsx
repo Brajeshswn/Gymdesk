@@ -8,6 +8,7 @@ import { schedule } from "@/lib/services/classes";
 import { fillTemplate, whatsappLink } from "@/lib/services/members";
 import { Flash, Kpi, type SP } from "@/components/ui";
 import { messageCounts, whatsappApiReady } from "@/lib/services/automation";
+import { baseUrl } from "@/lib/url";
 
 export const metadata = { title: "Dashboard" };
 
@@ -19,6 +20,7 @@ export default async function Dashboard({ searchParams }: { searchParams: SP }) 
   const [d, week, wa] = await Promise.all([dashboard(ctx), schedule(ctx, 1), messageCounts(ctx)]);
   const money = can(ctx.role, "reports.view");
   const t = today();
+  const base = await baseUrl();
   const month = new Date().toLocaleDateString("en-IN", { month: "long", timeZone: "Asia/Kolkata" });
   const mx = Math.max(1, ...d.revenue.map((r) => r.total));
   return (
@@ -61,7 +63,7 @@ export default async function Dashboard({ searchParams }: { searchParams: SP }) 
             <div className="li" key={m.id}>
               <div className="t"><Link href={`/members/${m.id}`}><b>{m.name}</b></Link><small>{m.plan} · {m.end_date < t ? "ended" : "ends"} {fmtDate(m.end_date, false)}</small></div>
               <Link className="btn s" href={`/members/${m.id}#renew`}>Renew</Link>
-              <a className="btn s" target="_blank" rel="noopener" href={whatsappLink(m.phone, fillTemplate(ctx.org.reminderTemplate, { name: m.name.split(" ")[0], plan: m.plan, gym: ctx.org.name, date: fmtDate(m.end_date) }))}>Remind</a>
+              <a className="btn s" target="_blank" rel="noopener" href={whatsappLink(m.phone, fillTemplate(ctx.org.reminderTemplate, { name: m.name.split(" ")[0], plan: m.plan, gym: ctx.org.name, date: fmtDate(m.end_date), link: `${base}/m/${m.token}#pay` }))}>Remind</a>
             </div>
           )) : <div className="empty">No renewals due this week.</div>}
         </div></div>
