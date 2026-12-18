@@ -2,33 +2,55 @@ import { requireCtx } from "@/lib/auth";
 import { can } from "@/lib/permissions";
 import { ROLE_LABEL } from "@/lib/permissions";
 import { logoutAction } from "@/app/actions";
-import { NavLinks } from "@/components/client";
+import { MobileNav, NavLinks, type NavGroup, type NavItem } from "@/components/client";
+import { Icon } from "@/components/icons";
+import { initials } from "@/components/ui";
+import { BRAND } from "@/lib/brand";
 
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
   const ctx = await requireCtx();
-  const items = [
-    { href: "/dashboard", label: "Dashboard" },
-    { href: "/members", label: "Members" },
-    { href: "/checkin", label: "Check-in" },
-    ...(can(ctx.role, "payments.collect") ? [{ href: "/whatsapp", label: "WhatsApp autopilot" }] : []),
-    ...(can(ctx.role, "payments.collect") ? [{ href: "/payments", label: "Payments and GST" }] : []),
-    { href: "/classes", label: "Classes" },
-    ...(can(ctx.role, "training.manage") ? [{ href: "/training", label: "Workouts and diet" }] : []),
-    ...(can(ctx.role, "leads.manage") ? [{ href: "/leads", label: "Leads" }] : []),
-    ...(can(ctx.role, "reports.view") ? [{ href: "/reports", label: "Reports" }] : []),
-    ...(can(ctx.role, "expenses.manage") ? [{ href: "/expenses", label: "Expenses and profit" }] : []),
-    ...(can(ctx.role, "staff.manage") ? [{ href: "/staff", label: "Staff and roles" }, { href: "/settings", label: "Settings" }] : [{ href: "/settings", label: "My account" }]),
-  ];
+  const money = can(ctx.role, "payments.collect");
+  const it = (href: string, label: string, icon: string, short?: string): NavItem => ({ href, label, icon, short });
+  const groups: NavGroup[] = [
+    { items: [it("/dashboard", "Dashboard", "home", "Home"), it("/checkin", "Check-in", "scan"), it("/members", "Members", "users"), it("/classes", "Classes", "calendar")] },
+    { label: "Money", items: [
+      ...(money ? [it("/payments", "Payments and GST", "rupee", "Payments")] : []),
+      ...(can(ctx.role, "expenses.manage") ? [it("/expenses", "Expenses and profit", "wallet")] : []),
+      ...(can(ctx.role, "reports.view") ? [it("/reports", "Reports", "chart")] : []),
+    ] },
+    { label: "Grow", items: [
+      ...(can(ctx.role, "leads.manage") ? [it("/leads", "Leads", "target")] : []),
+      ...(money ? [it("/whatsapp", "WhatsApp autopilot", "chat")] : []),
+      ...(can(ctx.role, "training.manage") ? [it("/training", "Workouts and diet", "dumbbell")] : []),
+    ] },
+    { label: "Gym", items: can(ctx.role, "staff.manage") ? [it("/staff", "Staff and roles", "shield"), it("/settings", "Settings", "settings")] : [it("/settings", "My account", "settings")] },
+  ].filter((g) => g.items.length);
+  const all = groups.flatMap((g) => g.items);
+  const pick = (h: string) => all.find((i) => i.href === h);
+  const tabs = [pick("/dashboard"), pick("/members"), pick("/checkin"), pick("/payments") ?? pick("/classes")].filter(Boolean) as NavItem[];
+  const logout = (
+    <form action={logoutAction}><button type="submit" className="out"><Icon name="logout" size={18} />Log out</button></form>
+  );
   return (
     <div className="app">
-      <nav className="side" aria-label="Main">
-        <a className="brand" href="/dashboard"><i />Gym Desk</a>
-        <NavLinks items={items} />
+      <aside className="side" aria-label="Main">
+        <a className="brand" href="/dashboard"><i />{BRAND}</a>
+        <div className="gymcard"><b>{ctx.org.name}</b><small>{ROLE_LABEL[ctx.role]}</small></div>
+        <form className="qs" action="/members" role="search">
+          <Icon name="search" size={18} />
+          <input type="search" name="q" placeholder="Find a member" aria-label="Find a member by name, ID or mobile" />
+        </form>
+        <nav aria-label="Sections"><NavLinks groups={groups} /></nav>
         <div className="who">
-          <span><b>{ctx.name}</b><br />{ROLE_LABEL[ctx.role]} · {ctx.org.name}</span>
-          <form action={logoutAction}><button type="submit">Log out</button></form>
+          <span className="av s">{initials(ctx.name)}</span>
+          <span className="wn"><b>{ctx.name}</b><small>{ROLE_LABEL[ctx.role]}</small></span>
+          {logout}
         </div>
-      </nav>
+      </aside>
+      <header className="mtop">
+        <a className="brand" href="/dashboard"><i /><span><b>{ctx.org.name}</b><small>{BRAND}</small></span></a>
+        <a className="ib" href="/members" aria-label="Find a member"><Icon name="search" size={22} /></a>
+      </header>
       <main>
         {ctx.supportBy && (
           <div className="flash sup noprint">
@@ -39,6 +61,9 @@ export default async function AppLayout({ children }: { children: React.ReactNod
         {ctx.subscription.notice && <div className="flash warn noprint">{ctx.subscription.notice}</div>}
         {children}
       </main>
+      <MobileNav tabs={tabs} groups={groups} footer={
+        <div className="sheetfoot"><span><b>{ctx.name}</b><small>{ROLE_LABEL[ctx.role]} · {ctx.org.name}</small></span>{logout}</div>
+      } />
     </div>
   );
 }

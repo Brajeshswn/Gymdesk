@@ -43,7 +43,7 @@ export default async function Members({ searchParams }: { searchParams: SP }) {
               <td data-l="Plan">{m.planName ?? "—"}</td>
               <td data-l="Ends">{fmtDate(m.endDate)}</td>
               <td data-l="Status"><Chip s={m.status} /></td>
-              <td data-l="Due" className="r">{m.due > 0 ? <span className="due">{inr(m.due)}</span> : "—"}</td>
+              <td data-l="Due" className="r nil">{m.due > 0 ? <span className="due">{inr(m.due)}</span> : null}</td>
             </tr>
           ))}</tbody>
         </table></div>
