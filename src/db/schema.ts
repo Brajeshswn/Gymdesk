@@ -164,7 +164,7 @@ export const payments = pgTable("payments", {
   paidOn: date("paid_on").notNull(),
   receivedBy: uuid("received_by").references(() => users.id, { onDelete: "set null" }),
   createdAt: createdAt(),
-}, (t) => [index("payments_org_date").on(t.orgId, t.paidOn), index("payments_invoice").on(t.invoiceId)]);
+}, (t) => [index("payments_org_date").on(t.orgId, t.paidOn), index("payments_invoice").on(t.invoiceId), index("payments_member").on(t.memberId)]);
 
 export const checkins = pgTable("checkins", {
   id: id(),
@@ -197,7 +197,7 @@ export const bookings = pgTable("bookings", {
   day: date("day").notNull(),
   status: bookingStatusEnum("status").notNull().default("booked"),
   createdAt: createdAt(),
-}, (t) => [uniqueIndex("bookings_unique").on(t.classId, t.memberId, t.day), index("bookings_class_day").on(t.classId, t.day)]);
+}, (t) => [uniqueIndex("bookings_unique").on(t.classId, t.memberId, t.day), index("bookings_class_day").on(t.classId, t.day), index("bookings_member_day").on(t.memberId, t.day)]);
 
 export const leads = pgTable("leads", {
   id: id(),

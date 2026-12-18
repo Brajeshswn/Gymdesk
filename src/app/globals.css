@@ -303,3 +303,12 @@ td.nil:empty::after{content:"—";color:var(--mut)}
 }
 .bar label input[type=search]{flex:none;width:100%}
 .bar:has(label){align-items:flex-end}
+
+/* Loading placeholder while a page's data arrives */
+.loading{animation:fade .2s .15s both}
+.sk{border-radius:14px;background:linear-gradient(90deg,var(--line) 25%,var(--surface) 50%,var(--line) 75%);background-size:300% 100%;animation:shimmer 1.2s linear infinite}
+.sk.h{height:34px;width:min(280px,60%);margin-bottom:22px}
+.sk.k{height:86px}
+.sk.p{height:280px}
+@keyframes shimmer{from{background-position:100% 0}to{background-position:0 0}}
+@media (prefers-reduced-motion:reduce){.sk{animation:none}}
