@@ -2,12 +2,68 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useState } from "react";
+import { Icon } from "./icons";
 
-export function NavLinks({ items }: { items: { href: string; label: string }[] }) {
+export type NavItem = { href: string; label: string; icon?: string; short?: string };
+export type NavGroup = { label?: string; items: NavItem[] };
+
+const isOn = (path: string, href: string) => path === href || path.startsWith(href + "/");
+
+export function NavLinks({ items, groups }: { items?: NavItem[]; groups?: NavGroup[] }) {
   const path = usePathname();
-  return items.map((i) => (
-    <Link key={i.href} href={i.href} className={"nl" + (path === i.href || path.startsWith(i.href + "/") ? " on" : "")}>{i.label}</Link>
+  const gs = groups ?? [{ items: items ?? [] }];
+  return gs.map((g, gi) => (
+    <div className="ng" key={gi}>
+      {g.label && <div className="ngl">{g.label}</div>}
+      {g.items.map((i) => (
+        <Link key={i.href} href={i.href} className={"nl" + (isOn(path, i.href) ? " on" : "")} aria-current={isOn(path, i.href) ? "page" : undefined}>
+          {i.icon && <Icon name={i.icon} />}<span>{i.label}</span>
+        </Link>
+      ))}
+    </div>
   ));
+}
+
+/** Phone navigation: a bottom tab bar with the desk's main jobs, and a "More" sheet with everything else. */
+export function MobileNav({ tabs, groups, footer }: { tabs: NavItem[]; groups: NavGroup[]; footer?: React.ReactNode }) {
+  const path = usePathname();
+  const [open, setOpen] = useState(false);
+  const inTabs = tabs.some((t) => isOn(path, t.href));
+  const mid = Math.floor(tabs.length / 2);
+  return (
+    <>
+      <nav className="tabbar" aria-label="Quick">
+        {tabs.map((t, i) => (
+          <Link key={t.href} href={t.href} onClick={() => setOpen(false)} className={"tab" + (i === mid ? " fab" : "") + (isOn(path, t.href) && !open ? " on" : "")}>
+            <Icon name={t.icon ?? "grid"} size={i === mid ? 24 : 22} /><span>{t.short ?? t.label}</span>
+          </Link>
+        ))}
+        <button type="button" className={"tab" + (open || !inTabs ? " on" : "")} aria-expanded={open} onClick={() => setOpen(!open)}>
+          <Icon name={open ? "x" : "grid"} size={22} /><span>More</span>
+        </button>
+      </nav>
+      {open && (
+        <div className="sheet" onClick={(e) => { if (e.target === e.currentTarget) setOpen(false); }}>
+          <div className="sheetin" role="dialog" aria-label="All sections">
+            <div className="grab" />
+            {groups.map((g, gi) => (
+              <div key={gi}>
+                {g.label && <div className="ngl">{g.label}</div>}
+                <div className="sgrid">
+                  {g.items.map((i) => (
+                    <Link key={i.href} href={i.href} onClick={() => setOpen(false)} className={"sitem" + (isOn(path, i.href) ? " on" : "")}>
+                      <Icon name={i.icon ?? "grid"} size={22} /><span>{i.label}</span>
+                    </Link>
+                  ))}
+                </div>
+              </div>
+            ))}
+            {footer}
+          </div>
+        </div>
+      )}
+    </>
+  );
 }
 
 export function AutoSubmitSelect(props: React.SelectHTMLAttributes<HTMLSelectElement>) {

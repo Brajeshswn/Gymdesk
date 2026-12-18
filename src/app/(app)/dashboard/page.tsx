@@ -24,7 +24,7 @@ export default async function Dashboard({ searchParams }: { searchParams: SP }) 
   const month = new Date().toLocaleDateString("en-IN", { month: "long", timeZone: "Asia/Kolkata" });
   const mx = Math.max(1, ...d.revenue.map((r) => r.total));
   return (
-    <>
+    <div className="dash">
       <div className="top"><div><h1>Dashboard</h1><div className="sub">{ctx.org.name} · {fmtDate(t)}</div></div>
         <div className="r"><Link className="btn" href="/checkin">Check in</Link>{can(ctx.role, "members.edit") && <Link className="btn p" href="/members/new">Add member</Link>}</div></div>
       <Flash sp={sp} />
@@ -62,8 +62,8 @@ export default async function Dashboard({ searchParams }: { searchParams: SP }) 
           {d.expiringList.length ? d.expiringList.map((m) => (
             <div className="li" key={m.id}>
               <div className="t"><Link href={`/members/${m.id}`}><b>{m.name}</b></Link><small>{m.plan} · {m.end_date < t ? "ended" : "ends"} {fmtDate(m.end_date, false)}</small></div>
-              <Link className="btn s" href={`/members/${m.id}#renew`}>Renew</Link>
-              <a className="btn s" target="_blank" rel="noopener" href={whatsappLink(m.phone, fillTemplate(ctx.org.reminderTemplate, { name: m.name.split(" ")[0], plan: m.plan, gym: ctx.org.name, date: fmtDate(m.end_date), link: `${base}/m/${m.token}#pay` }))}>Remind</a>
+              <div className="ra"><Link className="btn s" href={`/members/${m.id}#renew`}>Renew</Link>
+              <a className="btn s" target="_blank" rel="noopener" href={whatsappLink(m.phone, fillTemplate(ctx.org.reminderTemplate, { name: m.name.split(" ")[0], plan: m.plan, gym: ctx.org.name, date: fmtDate(m.end_date), link: `${base}/m/${m.token}#pay` }))}>Remind</a></div>
             </div>
           )) : <div className="empty">No renewals due this week.</div>}
         </div></div>
@@ -80,6 +80,6 @@ export default async function Dashboard({ searchParams }: { searchParams: SP }) 
           )) : <div className="empty">No follow-ups due.</div>}
         </div></div>
       </div>
-    </>
+    </div>
   );
 }
