@@ -62,7 +62,8 @@ export async function gstRegister(ctx: SCtx, from: string, to: string) {
 export async function dashboard(ctx: SCtx) {
   const t = today();
   const ms = monthStart(t);
-  const [counts] = await db.execute<{ active: string; expiring: string; lapsed30: string; frozen: string; checkins_today: string; month_revenue: string; open_leads: string; followups_due: string; renew_value: string }>(sql`
+  // These five queries are independent, so they run at the same time instead of one after another.
+  const [[counts], [dues], expiring, followups, revenue] = await Promise.all([db.execute<{ active: string; expiring: string; lapsed30: string; frozen: string; checkins_today: string; month_revenue: string; open_leads: string; followups_due: string; renew_value: string }>(sql`
     with cur as (
       select distinct on (x.member_id) x.member_id, x.end_date, x.status, x.price_paise - x.discount_paise as value
       from memberships x join members m on m.id = x.member_id
@@ -78,25 +79,27 @@ export async function dashboard(ctx: SCtx) {
       (select coalesce(sum(amount_paise),0) from payments where org_id = ${ctx.orgId} and paid_on >= ${ms}) as month_revenue,
       (select count(*) from leads where org_id = ${ctx.orgId} and stage in ('new','contacted','trial')) as open_leads,
       (select count(*) from leads where org_id = ${ctx.orgId} and stage in ('new','contacted','trial') and follow_up_on <= ${t}) as followups_due
-    from cur`);
-  const [dues] = await db.execute<{ due: string }>(sql`
+    from cur`),
+  db.execute<{ due: string }>(sql`
     select coalesce(sum(i.total_paise),0) - coalesce((select sum(y.amount_paise) from payments y join members m2 on m2.id = y.member_id where y.org_id = ${ctx.orgId}),0) as due
-    from invoices i join members m on m.id = i.member_id where i.org_id = ${ctx.orgId}`);
-  const expiring = await db.execute<{ id: string; name: string; phone: string; code: string; end_date: string; plan: string; token: string }>(sql`
+    from invoices i join members m on m.id = i.member_id where i.org_id = ${ctx.orgId}`),
+  db.execute<{ id: string; name: string; phone: string; code: string; end_date: string; plan: string; token: string }>(sql`
     select m.id, m.name, m.phone, m.code, m.portal_token as token, cur.end_date::text, p.name as plan from members m
     join lateral (select * from memberships x where x.member_id = m.id and x.status <> 'cancelled' order by x.end_date desc limit 1) cur on true
     join plans p on p.id = cur.plan_id
     where m.org_id = ${ctx.orgId} and cur.status = 'active' and cur.end_date between ${addDays(t, -7)} and ${addDays(t, ctx.org.reminderDays)}
-    order by cur.end_date limit 12`);
-  const followups = await db.execute<{ id: string; name: string; phone: string; stage: string; source: string; follow_up_on: string }>(sql`
+    order by cur.end_date limit 12`),
+  db.execute<{ id: string; name: string; phone: string; stage: string; source: string; follow_up_on: string }>(sql`
     select id, name, phone, stage, source, follow_up_on::text from leads
     where org_id = ${ctx.orgId} and stage in ('new','contacted','trial') and follow_up_on <= ${t}
-    order by follow_up_on limit 8`);
+    order by follow_up_on limit 8`),
+  revenueByMonth(ctx, 6),
+  ]);
   const n = (k: keyof typeof counts) => Number(counts?.[k] ?? 0);
   return {
     active: n("active"), expiring: n("expiring"), lapsed30: n("lapsed30"), frozen: n("frozen"), renewValue: n("renew_value"),
     checkinsToday: n("checkins_today"), monthRevenue: n("month_revenue"), openLeads: n("open_leads"), followupsDue: n("followups_due"),
-    dues: Number(dues?.due ?? 0), expiringList: expiring, followups, revenue: await revenueByMonth(ctx, 6),
+    dues: Number(dues?.due ?? 0), expiringList: expiring, followups, revenue,
   };
 }
 

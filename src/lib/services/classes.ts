@@ -11,14 +11,15 @@ export type ClassSlot = {
 /** The next `days` days of classes with how many are booked. */
 export async function schedule(ctx: SCtx, days = 7) {
   const t = today();
-  const cls = await db.execute<{ id: string; name: string; trainer: string | null; weekdays: number[]; start_time: string; duration_min: number; capacity: number }>(sql`
+  const [cls, counts] = await Promise.all([db.execute<{ id: string; name: string; trainer: string | null; weekdays: number[]; start_time: string; duration_min: number; capacity: number }>(sql`
     select c.id, c.name, u.name as trainer, c.weekdays, to_char(c.start_time,'HH24:MI') as start_time, c.duration_min, c.capacity
     from classes c left join users u on u.id = c.trainer_id
     where c.org_id = ${ctx.orgId} and c.active
-    order by c.start_time`);
-  const counts = await db.execute<{ class_id: string; day: string; booked: string; waitlist: string }>(sql`
+    order by c.start_time`),
+  db.execute<{ class_id: string; day: string; booked: string; waitlist: string }>(sql`
     select class_id, day::text, count(*) filter (where status in ('booked','attended')) as booked, count(*) filter (where status = 'waitlist') as waitlist
-    from bookings where org_id = ${ctx.orgId} and day between ${t} and ${addDays(t, days - 1)} group by class_id, day`);
+    from bookings where org_id = ${ctx.orgId} and day between ${t} and ${addDays(t, days - 1)} group by class_id, day`),
+  ]);
   const key = (c: string, d: string) => c + "|" + d;
   const cm = new Map(counts.map((c) => [key(c.class_id, c.day), c]));
   return Array.from({ length: days }, (_, i) => {
